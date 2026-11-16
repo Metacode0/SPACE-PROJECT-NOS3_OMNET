@@ -280,17 +280,37 @@ function showNode(id) {
 }
 
 // ------------------------------------------------------------------ 패킷
-// 종류 거르개의 값: OT·우주 프로토콜은 하나로 묶고, 그 밖의 IP는 "TCP 제어"와 함께 거른다
+// 종류 거르개: 프로토콜을 화면에서 고르는 묶음으로 바꾼다. 개수는 브라우저가 기억하는 패킷 안에서 센다
+const KINDS = [
+  ["http", "HTTP"], ["pg", "PostgreSQL"], ["ot", "OT 장비"], ["nos3", "NOS3"], ["drop", "방화벽 차단"],
+  ["tcp", "TCP 제어"], ["ip", "기타 UDP·IP"], ["icmp", "ICMP"], ["arp", "ARP"],
+];
+const kindOn = new Set(KINDS.map(([k]) => k).filter((k) => k !== "arp"));
+let pausedNew = 0;   // 일시정지한 뒤 들어온 패킷 수
+
 function filterKey(proto) {
-  if (OT_PROTOS.has(proto)) return "ot";
-  if (proto === "other") return "tcp";
+  if (proto === "ccsds" || proto === "modbus" || proto === "acu") return "ot";
+  if (proto === "udp" || proto === "other") return "ip";
   return proto;
+}
+
+function renderKinds() {
+  const counts = {};
+  for (const p of packets) counts[filterKey(p.proto)] = (counts[filterKey(p.proto)] || 0) + 1;
+  $("#f-kinds").replaceChildren(...KINDS.map(([key, label]) => el("button", {
+    class: `kind${kindOn.has(key) ? " on" : ""}`, "aria-pressed": String(kindOn.has(key)),
+    onclick: () => {
+      if (kindOn.has(key)) kindOn.delete(key);
+      else kindOn.add(key);
+      renderKinds();
+      renderPackets();
+    },
+  }, label, el("span", { class: "n" }, fmtCount(counts[key] || 0)))));
 }
 
 function matches(p) {
   const site = $("#f-site").value, node = $("#f-node").value, text = $("#f-text").value.trim().toLowerCase();
-  const protos = new Set([...document.querySelectorAll(".f-proto:checked")].map((c) => c.value));
-  if (!protos.has(filterKey(p.proto))) return false;
+  if (!kindOn.has(filterKey(p.proto))) return false;
   if (site && !p.sites.includes(site)) return false;
   if (node && p.src !== node && p.dst !== node) return false;
   if (text && !`${p.flow || ""} ${p.info} ${p.src} ${p.dst} ${L(p.src)} ${L(p.dst)}`.toLowerCase().includes(text)) {
@@ -299,15 +319,16 @@ function matches(p) {
   return true;
 }
 
+// 두 줄 행: 위는 출발 → 도착과 흐름 ID, 아래는 내용. 좁은 패널에서도 내용이 잘리지 않는다
 function packetRow(p) {
   const tr = el("tr", { "data-id": p.id, onclick: () => showPacket(p.id), class: p.proto === "drop" ? "drop" : "" },
-    el("td", {}, String(p.id)),
-    el("td", {}, p.t.toFixed(3)),
-    el("td", { title: p.sites.join(", ") }, p.sites.map(SITE).join(", ")),
-    el("td", { title: `${p.src || "?"} → ${p.dst || "?"}` }, `${L(p.src)} → ${L(p.dst)}`),
+    el("td", { class: "t", title: `#${p.id}` }, p.t.toFixed(3)),
+    el("td", { class: "main" },
+      el("div", { class: "route", title: `${p.src || "?"} → ${p.dst || "?"}` },
+        `${L(p.src)} → ${L(p.dst)}`, p.flow ? el("span", { class: "flowtag" }, p.flow) : ""),
+      el("div", { class: "info", title: p.info }, p.info)),
     el("td", {}, el("span", { class: `badge ${p.proto}` }, PROTO_LABEL[p.proto] || p.proto)),
-    el("td", { class: "flowtag" }, p.flow || ""),
-    el("td", { title: p.info }, p.info));
+    el("td", { class: "site", title: p.sites.join(", ") }, p.sites.map(SITE).join(", ")));
   if (p.id === selectedPkt) tr.classList.add("sel");
   return tr;
 }
@@ -328,7 +349,12 @@ function addPacket(p) {
   packets.push(p);
   if (packets.length > MAX_PACKETS) packets.splice(0, PACKET_TRIM);
   flash(p);
-  if (paused || !matches(p)) return;
+  if (paused) {
+    pausedNew++;
+    $("#btn-pause").textContent = `다시 보기(새 ${fmtCount(pausedNew)})`;
+    return;
+  }
+  if (!matches(p)) return;
   const body = $("#pkt-body");
   body.append(packetRow(p));
   while (body.children.length > MAX_ROWS) body.firstChild.remove();
@@ -336,11 +362,11 @@ function addPacket(p) {
 }
 
 function packetHeadline(p) {
-  const parts = [`#${p.id}`, `시뮬레이션 시각 ${p.t.toFixed(6)} s`, `${L(p.src)} → ${L(p.dst)}`,
-    `관측점 ${p.sites.map(SITE).join(", ")}`];
-  if (p.len) parts.push(`${p.len} B`);
-  if (p.flow) parts.push(`흐름 ${p.flow}`);
-  return parts.join(" · ");
+  const facts = [["패킷", `#${p.id}`], ["시뮬레이션 시각", `${p.t.toFixed(6)} s`], ["출발 → 도착", `${L(p.src)} → ${L(p.dst)}`],
+    ["관측점", p.sites.map(SITE).join(", ")]];
+  if (p.len) facts.push(["길이", `${p.len} B`]);
+  if (p.flow) facts.push(["정책 흐름", p.flow]);
+  return el("dl", { class: "pkt-facts" }, ...facts.flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v)]));
 }
 
 async function showPacket(id) {
@@ -354,7 +380,7 @@ async function showPacket(id) {
     return;
   }
   const p = packets.find((x) => x.id === id);
-  if (p) box.append(el("div", { class: "muted" }, packetHeadline(p)));
+  if (p) box.append(packetHeadline(p));
   for (const layer of d.layers) {
     const rows = layer.fields.map(([k, v]) => el("tr", {}, el("td", {}, k), el("td", {}, v)));
     box.append(el("details", { open: "" }, el("summary", {}, layer.name), el("table", {}, ...rows)));
@@ -363,29 +389,63 @@ async function showPacket(id) {
 }
 
 // ------------------------------------------------------------------ 흐름
-// 결과 칸: 차단 흐름은 막혔는지, 허용 흐름은 성공했는지를 보인다
-function flowResultText(f, r) {
-  if (!r) return "–";
-  const pass = r.status === "PASS";
-  if (f.expect === "deny") return pass ? `차단됨 ✓ ${r.at}` : `뚫림 ✗ ${r.at}`;
-  return `${pass ? "성공 ✓" : "실패 ✗"} ${r.at}`;
+// 분류: NOS3·우주 링크는 정책의 scope로, 나머지는 흐름 ID 첫 글자로 나눈다(F 업무, O OT, N 막혀야 하는 흐름)
+const FLOW_CATS = [["F", "업무"], ["O", "OT 장비"], ["S", "우주 링크"], ["C", "NOS3"], ["N", "차단"]];
+let flowCat = "";   // 비우면 전체
+
+function flowCatOf(f) {
+  if (f.scope === "nos3") return "C";
+  if (f.scope === "space-pass") return "S";
+  return f.id[0];
+}
+
+function flowVerdict(f, r) {
+  if (!r) return { text: "판정 전", cls: "" };
+  if (r.status === "SKIP") return { text: "건너뜀", cls: "SKIP" };
+  if (f.expect === "deny") return r.status === "PASS" ? { text: "막힘", cls: "PASS" } : { text: "뚫림", cls: "FAIL" };
+  return r.status === "PASS" ? { text: "통과", cls: "PASS" } : { text: "실패", cls: "FAIL" };
+}
+
+function renderFlowSummary() {
+  const tally = { PASS: 0, FAIL: 0, SKIP: 0, none: 0 };
+  for (const f of MODEL.flows) {
+    const r = flowResults[f.id];
+    tally[r ? r.status : "none"]++;
+  }
+  const part = (n, label, cls) => el("span", { class: `sum ${cls}` }, el("b", {}, fmtCount(n)), label);
+  $("#flow-summary").replaceChildren(part(tally.PASS, "통과", "PASS"), part(tally.FAIL, "실패", "FAIL"),
+    part(tally.SKIP, "건너뜀", "SKIP"), part(tally.none, "판정 전", ""));
+  $("#btn-rerun-failed").disabled = !tally.FAIL;
+  const cats = [["", "전체"], ...FLOW_CATS].map(([key, label]) => {
+    const list = MODEL.flows.filter((f) => !key || flowCatOf(f) === key);
+    const failed = list.filter((f) => (flowResults[f.id] || {}).status === "FAIL").length;
+    return el("button", { class: `kind${flowCat === key ? " on" : ""}`, "aria-pressed": String(flowCat === key),
+      onclick: () => { flowCat = key; renderFlows(); } },
+    label, el("span", { class: "n" }, String(list.length)), failed ? el("span", { class: "n fail" }, `실패 ${failed}`) : "");
+  });
+  $("#flow-cats").replaceChildren(...cats);
 }
 
 function renderFlows() {
-  const body = $("#flow-body");
-  body.innerHTML = "";
-  for (const f of MODEL.flows) {
+  renderFlowSummary();
+  const rows = [];
+  for (const f of MODEL.flows.filter((x) => !flowCat || flowCatOf(x) === flowCat)) {
     const r = flowResults[f.id];
-    body.append(el("tr", { title: f.desc || "" },
+    const v = flowVerdict(f, r);
+    const where = f.cross_site ? "사이트 간" : "사이트 안";
+    rows.push(el("tr", { class: "flow-row" },
       el("td", { class: "flowtag" }, f.id),
-      el("td", { title: `${f.src} → ${f.dst}` }, `${L(f.src)} → ${L(f.dst)}`),
+      el("td", { title: `${f.src} → ${f.dst} (${where})${f.desc ? `\n${f.desc}` : ""}` }, `${L(f.src)} → ${L(f.dst)}`),
       el("td", { class: "mono" }, String(f.port)),
       el("td", {}, el("span", { class: `expect ${f.expect}` }, f.expect === "deny" ? "차단" : "허용")),
-      el("td", {}, f.cross_site ? "사이트 간" : "사이트 안"),
-      el("td", { class: `res ${r ? r.status : ""}`, title: r ? r.output : "" }, flowResultText(f, r)),
-      el("td", { class: "mono" }, r ? `${r.seconds}s` : ""),
-      el("td", {}, el("button", { onclick: () => runFlow(f.id) }, "실행"))));
+      el("td", {}, el("span", { class: `res ${v.cls}` }, v.text),
+        r && r.status !== "SKIP" ? el("span", { class: "res-time" }, `${r.at}, ${r.seconds} s`) : ""),
+      el("td", {}, el("button", { onclick: () => runFlow(f.id) }, "판정"))));
+    if (r && r.status !== "PASS" && r.output) {
+      rows.push(el("tr", { class: `flow-out ${r.status}` }, el("td", {}), el("td", { colspan: 5 }, r.output)));
+    }
   }
+  $("#flow-body").replaceChildren(...rows);
 }
 
 async function runFlow(id) {
@@ -397,12 +457,24 @@ async function runAllFlows() {
   const btn = $("#btn-all");
   btn.disabled = true;
   btn.textContent = "판정 중…";
+  tab("flows");
   const r = await api("/api/flows/all", { method: "POST" });
   r.results.forEach((x) => (flowResults[x.id] = x));
   btn.disabled = false;
   btn.textContent = `흐름 ${r.passed}/${r.total} 통과`;
   renderFlows();
-  tab("flows");
+}
+
+async function rerunFailed() {
+  const btn = $("#btn-rerun-failed");
+  const failed = MODEL.flows.filter((f) => (flowResults[f.id] || {}).status === "FAIL").map((f) => f.id);
+  btn.disabled = true;
+  for (let i = 0; i < failed.length; i++) {
+    btn.textContent = `다시 판정 중 ${i + 1}/${failed.length}`;
+    await runFlow(failed[i]);
+  }
+  btn.textContent = "실패만 다시 판정";
+  renderFlows();
 }
 
 async function toggleLoop() {
@@ -454,11 +526,39 @@ function openShell(node) {
   activateShell(node);
 }
 
+// 빠른 명령: 그 컨테이너가 시작하는 정책 흐름과 장비 손 명령(/api/node/…/commands). 누르면 셸에 글자만 넣고,
+// 실행은 사람이 Enter로 한다(<IP> 같은 자리를 고칠 수 있게)
+const quickCache = {};
+
+async function showQuickCommands(node) {
+  const box = $("#quick-cmds");
+  if (!(node in quickCache)) {
+    try {
+      quickCache[node] = (await api(`/api/node/${encodeURIComponent(node)}/commands`)).commands || [];
+    } catch (e) {
+      quickCache[node] = [];
+    }
+  }
+  const cmds = quickCache[node];
+  box.classList.toggle("hidden", !cmds.length);
+  box.replaceChildren(...cmds.map((c) => el("button", {
+    class: `qc ${c.kind}`, title: c.cmd, onclick: () => typeIntoShell(node, c.cmd),
+  }, c.why)));
+}
+
+function typeIntoShell(node, cmd) {
+  const sh = shells[node];
+  if (!sh || sh.ws.readyState !== WebSocket.OPEN) return;
+  sh.ws.send(JSON.stringify({ type: "input", data: cmd }));
+  sh.term.focus();
+}
+
 function activateShell(node) {
   for (const [k, s] of Object.entries(shells)) {
     s.box.classList.toggle("active", k === node);
     s.btn.classList.toggle("active", k === node);
   }
+  showQuickCommands(node);
   // 터미널이 화면에 보이게 된 뒤에 크기를 맞춘다
   setTimeout(() => {
     try {
@@ -478,25 +578,40 @@ function closeShell(node) {
   delete shells[node];
   const rest = Object.keys(shells);
   if (rest.length) activateShell(rest[0]);
+  else $("#quick-cmds").classList.add("hidden");
 }
 
 // ------------------------------------------------------------------ 상태·Wireshark
 function renderNodes(status) {
-  const body = $("#nodes-body");
-  body.innerHTML = "";
+  const rows = [];
   for (const n of MODEL.nodes.filter((x) => x.realization === "docker")) {
-    const st = status ? status.containers[n.id] || "" : "";
+    const st = status ? status.containers[n.id] || "없음" : "";
+    const up = st.startsWith("Up");
     const wired = status ? status.wired[n.id] : false;
-    body.append(el("tr", {},
+    const traffic = (status && status.traffic && status.traffic[n.id]) || [0, 0];
+    let state = "확인 중";
+    let cls = "";
+    if (status) {
+      state = up ? "실행 중" : st;
+      cls = up ? "ok" : "bad";
+      if (up && !wired) {
+        state = "INET 연결 없음";
+        cls = "warn";
+      }
+    }
+    rows.push(el("tr", { class: NODE_DETAIL === n.id ? "sel" : "" },
       el("td", { title: n.id }, L(n.id)),
       el("td", {}, ZONE(n.zone)),
       el("td", { class: "mono" }, n.ip || ""),
-      el("td", {}, `${st.split(" ")[0] || "–"}${wired ? " · INET 연결" : " · 연결 없음"}`),
-      el("td", {},
+      el("td", {}, el("span", { class: `state ${cls}`, title: st }, state)),
+      el("td", { class: "num" }, fmtCount(traffic[0])),
+      el("td", { class: "num" }, fmtCount(traffic[1])),
+      el("td", { class: "btns" },
         el("button", { onclick: () => openNodeDetail(n.id) }, "트래픽"),
         el("button", { onclick: () => openShellTab(n.id) }, "셸"),
         el("button", { onclick: () => showNodePackets(n.id) }, "패킷"))));
   }
+  $("#nodes-body").replaceChildren(...rows);
 }
 
 // ------------------------------------------------------------------ 노드 상세(컨테이너별 트래픽)
@@ -504,6 +619,7 @@ function renderNodes(status) {
 let NODE_DETAIL = null;   // 열려 있는 노드 ID
 
 function fmtBytes(b) {
+  if (b >= 1073741824) return `${(b / 1073741824).toFixed(2)} GB`;
   if (b >= 1048576) return `${(b / 1048576).toFixed(1)} MB`;
   if (b >= 1024) return `${(b / 1024).toFixed(1)} KB`;
   return `${b} B`;
@@ -585,71 +701,121 @@ function setChip(sel, text, cls) {
   chip.className = "chip " + (cls || "");
 }
 
+// ------------------------------------------------------------------ 시뮬레이션 시계
+// 프로세스가 살아 있는지만으로는 모른다: 시간 한도에 닿았거나(Qtenv 확인 창) ▶▶를 누르지 않았으면 망이 멈춰 있다
+function fmtClock(sec) {
+  const t = Math.max(0, Math.floor(sec));
+  return `${Math.floor(t / 3600)}:${pad2(Math.floor((t % 3600) / 60))}:${pad2(t % 60)}`;
+}
+
+function simState(s) {
+  const c = s.sim_clock || {};
+  if (!s.sim) return { key: "off", cls: "bad", text: "시뮬레이션 꺼짐", hint: "실행 탭에서 시작한다" };
+  if (c.limit && c.t >= c.limit - 0.5) {
+    return { key: "ended", cls: "warn", text: "시뮬레이션 끝남",
+      hint: `시간 한도 ${fmtClock(c.limit)}에 닿았다. Qtenv 확인 창을 닫고 다시 시작한다` };
+  }
+  if (typeof c.idle_s === "number" && c.idle_s > c.idle_limit_s) {
+    return { key: "stalled", cls: "warn", text: "시뮬레이션 멈춤",
+      hint: `${Math.round(c.idle_s)}초째 새 패킷이 없다. Qtenv에서 ▶▶(Fast)를 누른다` };
+  }
+  return { key: "running", cls: "ok", text: `시뮬레이션 실행 중(${s.sim})`, hint: "" };
+}
+
+function renderSimClock(s) {
+  const st = simState(s);
+  const c = s.sim_clock || {};
+  $("#simclock").className = `simclock ${st.cls}`;
+  $("#sim-state").textContent = st.text;
+  $("#sim-time").textContent = c.limit ? `${fmtClock(c.t)} / ${fmtClock(c.limit)}` : fmtClock(c.t || 0);
+  $("#sim-bar").firstElementChild.style.width = c.limit ? `${Math.min(100, (100 * c.t) / c.limit)}%` : "0";
+  $("#sim-bar").classList.toggle("hidden", !c.limit);
+  $("#sim-hint").textContent = st.hint;
+  const warn = $("#flow-warn");
+  warn.textContent = st.key === "running" ? "" : `${st.text}: 흐름이 망을 지나지 못해 실패로 나온다. ${st.hint}`;
+  warn.classList.toggle("hidden", st.key === "running");
+  return st;
+}
+
 function renderChips(s) {
   const total = Object.keys(s.containers).length;
   const up = Object.values(s.containers).filter((v) => v.startsWith("Up")).length;
   const wired = Object.values(s.wired).filter(Boolean).length;
-  setChip("#chip-sim", s.sim ? `시뮬레이션 ${s.sim}` : "시뮬레이션 정지", s.sim ? "ok" : "bad");
   setChip("#chip-cont", `컨테이너 ${up}/${total}`, up === total ? "ok" : "warn");
   setChip("#chip-wire", `INET 연결 ${wired}/${total}`, wired === total ? "ok" : "bad");
-  setChip("#chip-pkts", `패킷 ${s.packets}`, "");
+  setChip("#chip-pkts", `패킷 ${fmtCount(s.packets)}`, "");
   const drops = Object.values(s.drops || {}).reduce((a, b) => a + b, 0);
-  setChip("#chip-drops", `방화벽 차단 ${drops}`, drops ? "drop" : "");
+  setChip("#chip-drops", `방화벽 차단 ${fmtCount(drops)}`, drops ? "drop" : "");
   const loop = s.loop;
-  setChip("#chip-loop", loop.running ? `연속 트래픽 ${loop.ok}✓ ${loop.fail}✗` : "연속 트래픽 꺼짐", loop.running ? "ok" : "");
+  let loopCls = "";
+  if (loop.running) loopCls = loop.fail > loop.ok ? "warn" : "ok";
+  setChip("#chip-loop", loop.running ? `연속 트래픽 성공 ${loop.ok} 실패 ${loop.fail}` : "연속 트래픽 꺼짐", loopCls);
 }
 
-function renderStatusTable(s) {
-  const body = $("#status-body");
-  body.innerHTML = "";
-  for (const [n, st] of Object.entries(s.containers)) {
-    body.append(el("tr", {},
-      el("td", { title: n }, L(n)),
-      el("td", {}, st),
-      el("td", {}, s.wired[n] ? "✓ tc 연결" : "✗ 없음"),
-      el("td", { class: "mono" }, NODES[n] ? NODES[n].ip : "")));
-  }
-}
+const runText = (run) => run || "실행 없음";
 
-const runText = (run) => (run ? `실행 ${run}` : "실행 없음");
-
-function dropSummary(drops) {
-  const entries = Object.entries(drops || {});
-  if (!entries.length) return "차단 없음";
-  return entries.map(([k, v]) => `${L(k)} ${v}건`).join(" · ");
+function renderRunTab(s, st) {
+  $("#run-state").replaceChildren(el("b", { class: st.cls }, st.text), st.hint ? ` ${st.hint}` : "");
+  $("#btn-sim-stop").disabled = !s.sim;
+  $("#btn-qtenv").disabled = $("#btn-sim-start").disabled = !!s.sim;
+  $("#pcap-body").replaceChildren(...Object.entries(s.pcaps).map(([k, v]) => el("tr", {},
+    el("td", {}, MODEL.pcaps[k]), el("td", { class: "num" }, fmtBytes(v)))));
+  const drops = Object.entries(s.drops || {});
+  $("#drop-body").replaceChildren(...(drops.length
+    ? drops.map(([k, v]) => el("tr", {}, el("td", {}, L(k)), el("td", { class: "num" }, `${fmtCount(v)}건`)))
+    : [el("tr", {}, el("td", { class: "muted" }, "차단 없음"))]));
 }
 
 async function poll() {
   try {
     const s = await api("/api/status");
     renderChips(s);
+    const st = renderSimClock(s);
     $("#btn-loop").textContent = s.loop.running ? "연속 트래픽 정지" : "연속 트래픽 시작";
     $("#run").textContent = runText(s.run);
     Object.assign(flowResults, s.flow_results);
-    renderStatusTable(s);
     renderNodes(s);
     refreshNodeDetail();
-    const sizes = Object.entries(s.pcaps).map(([k, v]) => `${MODEL.pcaps[k]} ${(v / 1024).toFixed(1)} KB`);
-    $("#pcap-sizes").textContent = sizes.join(" · ");
-    $("#drop-sizes").textContent = dropSummary(s.drops);
+    renderRunTab(s, st);
+    updateWiresharkSizes(s.pcaps);
+    renderKinds();
+    if ($("#tab-flows").classList.contains("active")) renderFlows();
   } catch (e) {
-    setChip("#chip-sim", "서버 연결 끊김", "bad");
+    $("#simclock").className = "simclock bad";
+    $("#sim-state").textContent = "콘솔 서버에 닿지 않는다";
+    $("#sim-hint").textContent = "console/run.sh가 돌고 있는지 본다";
   }
 }
 
+// 관측점마다 pcap 내려받기와 실시간 스트림 명령(PowerShell: curl.exe로 받은 pcap을 Wireshark 표준 입력으로)
 function setupWireshark() {
-  const dl = $("#dl-links");
-  for (const [k, label] of Object.entries(MODEL.pcaps)) {
-    dl.append(el("a", { href: withToken(`/pcap/${k}.pcap`), download: "" }, `${label}.pcap`));
-  }
-  dl.append(el("a", { href: withToken("/pcap/all.pcap"), download: "" }, "전체 합침.pcap"));
-  // PowerShell 명령: curl.exe로 받은 실시간 pcap을 Wireshark 표준 입력으로 넘긴다
   const wireshark = '& "C:\\Program Files\\Wireshark\\Wireshark.exe" -k -i -';
-  const box = $("#live-cmds");
-  for (const [k, label] of Object.entries(MODEL.pcaps)) {
+  const copyButton = (cmd) => {
+    const btn = el("button", {}, "명령 복사");
+    btn.onclick = async () => {
+      await navigator.clipboard.writeText(cmd);
+      btn.textContent = "복사함";
+      setTimeout(() => (btn.textContent = "명령 복사"), 1500);
+    };
+    return btn;
+  };
+  const rows = Object.entries(MODEL.pcaps).map(([k, label]) => {
     const cmd = `curl.exe -sN "http://localhost:${location.port}/pcap/${k}/live?token=${TOKEN}" | ${wireshark}`;
-    const copy = el("button", { onclick: () => navigator.clipboard.writeText(cmd) }, "복사");
-    box.append(el("div", { class: "muted" }, label), el("div", { class: "cmd" }, el("code", {}, cmd), copy));
+    return el("tr", {},
+      el("td", {}, label),
+      el("td", { class: "num", id: `ws-size-${k}` }, "–"),
+      el("td", {}, el("a", { href: withToken(`/pcap/${k}.pcap`), download: "" }, "받기")),
+      el("td", {}, copyButton(cmd)));
+  });
+  rows.push(el("tr", {}, el("td", {}, "모든 관측점 합침"), el("td", {}),
+    el("td", {}, el("a", { href: withToken("/pcap/all.pcap"), download: "" }, "받기")), el("td", {})));
+  $("#ws-body").replaceChildren(...rows);
+}
+
+function updateWiresharkSizes(pcaps) {
+  for (const [k, v] of Object.entries(pcaps)) {
+    const cell = document.getElementById(`ws-size-${k}`);
+    if (cell) cell.textContent = fmtBytes(v);
   }
 }
 
@@ -730,7 +896,7 @@ function renderSpace() {
     // 실행 시작(Qtenv ▶▶) 때 INET이 epoch를 패스 직전(pass_offset_s)으로 다시 정한다
     state = "앞으로 3시간 안에 패스가 없다";
     big = "–";
-    geo = [`지금 앙각 ${elNow}°`, "시뮬레이션을 시작하면 패스 직전부터 돈다"];
+    geo = [`지금 앙각 ${elNow}°`, "다음 실행(▶▶)은 패스 직전에서 시작한다"];
   }
   $("#pass").classList.toggle("live", !!cur);
   $("#pass-state").textContent = state;
@@ -865,6 +1031,40 @@ function fillSelects() {
   }
 }
 
+function togglePause() {
+  paused = !paused;
+  pausedNew = 0;
+  $("#btn-pause").textContent = paused ? "다시 보기" : "일시정지";
+  $("#btn-pause").classList.toggle("on", paused);
+  if (!paused) renderPackets();
+}
+
+// 단축키: 1–7 탭, / 패킷 검색, 스페이스 일시정지, Esc 상세 닫기. 입력 칸·셸 안에서는 쓰지 않는다
+const TAB_KEYS = ["packets", "flows", "nodes", "nos3", "shells", "wireshark", "status"];
+
+function onShortcut(e) {
+  const target = document.activeElement;
+  const typing = target && (/^(INPUT|SELECT|TEXTAREA)$/.test(target.tagName) || target.closest(".xterm"));
+  if (typing) {
+    if (e.key === "Escape" && !target.closest(".xterm")) target.blur();
+    return;
+  }
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === "/") {
+    e.preventDefault();
+    tab("packets");
+    $("#f-text").focus();
+  } else if (e.key === " " && $("#tab-packets").classList.contains("active")) {
+    e.preventDefault();
+    togglePause();
+  } else if (e.key === "Escape") {
+    closeNodeDetail();
+  } else if (/^[1-7]$/.test(e.key)) {
+    const name = TAB_KEYS[+e.key - 1];
+    if (!document.querySelector(`.tabs [data-tab="${name}"]`).classList.contains("hidden")) tab(name);
+  }
+}
+
 async function startSim(ui) {
   const r = await api("/api/sim/start", { method: "POST", body: JSON.stringify({ ui }) });
   if (r.error) alert(r.error);
@@ -872,12 +1072,9 @@ async function startSim(ui) {
 
 function bindControls() {
   ["#f-site", "#f-node", "#f-text"].forEach((s) => $(s).addEventListener("input", renderPackets));
-  document.querySelectorAll(".f-proto").forEach((c) => c.addEventListener("change", renderPackets));
-  $("#btn-pause").onclick = () => {
-    paused = !paused;
-    $("#btn-pause").textContent = paused ? "다시 보기" : "일시정지";
-    if (!paused) renderPackets();
-  };
+  $("#btn-pause").onclick = togglePause;
+  $("#btn-rerun-failed").onclick = rerunFailed;
+  document.addEventListener("keydown", onShortcut);
   $("#btn-clear").onclick = () => {
     packets = [];
     renderPackets();
@@ -1068,9 +1265,9 @@ async function main() {
   drawTopology();
   requestAnimationFrame(animate);
   fillSelects();
-  $("#flow-src").textContent = `원본 정책(${MODEL.sot}/policy.yaml)의 흐름. 실행하면 출발 컨테이너에서 실제 요청을 보낸다. 차단 흐름은 방화벽에서 막혀야 통과다.`;
   $("#btn-all").title = `흐름 ${MODEL.flows.length}개를 한 번씩 보내고 판정`;
   setupWireshark();
+  renderKinds();
   renderFlows();
 
   document.querySelectorAll(".tabs button").forEach((b) => (b.onclick = () => tab(b.dataset.tab)));

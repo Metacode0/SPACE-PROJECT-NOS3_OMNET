@@ -112,3 +112,48 @@ def test_packet_hub_counts_nos3_hops_and_node_traffic(tmp_path):
     gsw = hub.traffic.snapshot("jn-gsw")
     assert gsw["sent"]["nos3"][0] == 1 and gsw["recv"]["nos3"][0] == 1
     assert {p["node"] for p in gsw["peers"]} == {"jn-crypto"}
+
+
+# ---------------------------------------------------------------- 흐름 판정의 우주·NOS3 처리, 시뮬레이션 시각 한도
+
+def test_sim_time_limit_from_ini(tmp_path):
+    ini = tmp_path / "omnetpp.ini"
+    ini.write_text('[General]\nnetwork = X\nsim-time-limit = 7200s\n')
+    assert server.sim_time_limit(ini) == 7200.0
+    assert server.sim_time_limit(tmp_path / "없음.ini") is None
+
+
+class FakeHub:
+    def __init__(self, link=None):
+        self.link = link
+        self.sent = []
+
+    async def broadcast(self, msg):
+        self.sent.append(msg)
+
+
+def flow_app(tmp_path, elevation, link=None):
+    app = make_app(tmp_path)
+    app.flow_results = {}
+    app.hub = FakeHub(link)
+    app.satellite_elevation = lambda: elevation   # (앙각, 차폐각)
+    return app
+
+
+def test_space_flow_is_skipped_when_satellite_is_below_horizon(tmp_path):
+    app = flow_app(tmp_path, (-40.0, 5.0))
+    r = asyncio.run(app.run_flow({"id": "S1", "src": "jn-fep", "dst": "jn-sat", "port": 8010, "expect": "allow",
+                                  "scope": "space-pass"}))
+    assert r["status"] == "SKIP" and "앙각 -40.0°" in r["output"]
+    assert app.hub.sent[0]["result"]["id"] == "S1"
+
+
+def test_nos3_flow_is_judged_from_link_observations(tmp_path):
+    link = server.nos3_link.LinkMonitor({"up": [{"flow": "C1", "site": "ctl", "label": "COSMOS → CryptoLib"}],
+                                         "down": []})
+    link.observe("C1", "ctl", {"kind": "cmd", "packets": [], "frame": {}}, t=100.0)
+    flow = {"id": "C1", "src": "jn-gsw", "dst": "jn-crypto", "port": 6010, "expect": "allow", "scope": "nos3"}
+    assert asyncio.run(flow_app(tmp_path, (30.0, 5.0), link).run_flow(flow))["status"] == "PASS"
+    link.observe("C2", "ctl", {"kind": "tlm", "packets": [], "frame": {}}, t=400.0)   # 시각만 흐른다
+    assert asyncio.run(flow_app(tmp_path, (30.0, 5.0), link).run_flow(flow))["status"] == "FAIL"
+    assert asyncio.run(flow_app(tmp_path, (-30.0, 5.0), link).run_flow(flow))["status"] == "SKIP"

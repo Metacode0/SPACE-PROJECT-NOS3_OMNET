@@ -11,44 +11,51 @@
 <header class="top">
   <div class="brand">
     <h1 class="brand-title" id="title">디지털 트윈 통제 콘솔</h1>
-    <div class="brand-sub">실제 Docker 컨테이너가 INET 시뮬레이션 망을 지난다 <span class="run" id="run">실행 없음</span></div>
+    <span class="run" id="run" title="결과 폴더(live_ot/results)">실행 없음</span>
   </div>
   <div class="actions">
-    <button id="btn-topo" title="브라우저 토폴로지를 켜고 끈다. 기본은 Qtenv 창에서 본다">토폴로지</button>
-    <button id="btn-all" class="primary" title="업무 흐름을 한 번씩 보내고 판정">흐름 전체 판정</button>
-    <button id="btn-loop" title="업무 흐름을 계속 보낸다">연속 트래픽 시작</button>
+    <button id="btn-topo" title="브라우저에 토폴로지를 펼친다(기본은 Qtenv 창)">토폴로지</button>
+    <button id="btn-all" class="primary">흐름 전체 판정</button>
+    <button id="btn-loop">연속 트래픽 시작</button>
+  </div>
+  <!-- 시뮬레이션 시계: 프로세스가 살아 있어도 시간 한도에 닿거나 멈추면 그렇게 보인다 -->
+  <div class="simclock" id="simclock" aria-live="polite">
+    <span class="sim-state" id="sim-state">시뮬레이션 상태 확인 중</span>
+    <span class="sim-time" id="sim-time"></span>
+    <span class="sim-bar" id="sim-bar" aria-hidden="true"><i></i></span>
+    <span class="sim-hint" id="sim-hint"></span>
   </div>
   <ul class="chips" aria-label="상태">
-    <li class="chip" id="chip-sim">시뮬레이션 –</li>
     <li class="chip" id="chip-cont">컨테이너 –</li>
-    <li class="chip" id="chip-wire">연결 –</li>
+    <li class="chip" id="chip-wire">INET 연결 –</li>
     <li class="chip" id="chip-pkts">패킷 0</li>
     <li class="chip" id="chip-drops">방화벽 차단 0</li>
     <li class="chip" id="chip-loop">연속 트래픽 꺼짐</li>
   </ul>
 </header>
 
-<!-- 우주 구간: 지상국에서 본 위성 앙각(지난 30분 ~ 앞으로 3시간)과 패스, NOS3 동기 상태. 시나리오가 있는 실행 폴더에서만 보인다 -->
+<!-- 우주 구간: 지상국에서 본 위성 앙각과 패스, NOS3 동기 상태. 시나리오가 있는 실행 폴더에서만 보인다 -->
 <section class="pass hidden" id="pass" aria-label="우주 구간">
   <div class="pass-read" aria-live="polite">
     <div class="pass-state" id="pass-state">위성 위치 계산 중</div>
     <div class="pass-big" id="pass-big">–</div>
     <div class="pass-geo" id="pass-geo"></div>
   </div>
-  <svg class="pass-track" id="pass-track" role="img" aria-label="지상국에서 본 위성 앙각, 지난 30분부터 앞으로 3시간"></svg>
+  <svg class="pass-track" id="pass-track" role="img" aria-label="지상국에서 본 위성 앙각"></svg>
   <dl class="pass-nos3" id="pass-nos3"></dl>
 </section>
 
 <main class="layout">
   <section class="topo-wrap">
     <div class="pane-head">
-      <span>토폴로지 · 실시간 링크 활동</span>
+      <span>토폴로지</span>
       <span class="legend">
-        <i class="lg http"></i>HTTP 443
-        <i class="lg pg"></i>PostgreSQL 5432
-        <i class="lg ot"></i>OT·우주(CCSDS·Modbus·ACU)
-        <i class="lg other"></i>ARP·ping
-        <i class="lg docker"></i>실제 Docker
+        <i class="lg http"></i>HTTP
+        <i class="lg pg"></i>PostgreSQL
+        <i class="lg ot"></i>OT 장비
+        <i class="lg nos3"></i>NOS3
+        <i class="lg other"></i>그 밖
+        <i class="lg docker"></i>실제 컨테이너
       </span>
     </div>
     <svg id="topo" class="topo" preserveAspectRatio="xMidYMid meet"></svg>
@@ -57,20 +64,53 @@
 
   <section class="side">
     <nav class="tabs" id="tabs">
-      <button data-tab="nodes">노드</button>
-      <button data-tab="packets" class="active">패킷</button>
-      <button data-tab="flows">업무 흐름</button>
-      <button data-tab="nos3" id="tab-btn-nos3" class="hidden">NOS3 연계</button>
-      <button data-tab="shells">셸</button>
-      <button data-tab="wireshark">Wireshark</button>
-      <button data-tab="status">상태</button>
+      <button data-tab="packets" class="active" title="단축키 1">패킷</button>
+      <button data-tab="flows" title="단축키 2">흐름</button>
+      <button data-tab="nodes" title="단축키 3">컨테이너</button>
+      <button data-tab="nos3" id="tab-btn-nos3" class="hidden" title="단축키 4">NOS3</button>
+      <button data-tab="shells" title="단축키 5">셸</button>
+      <button data-tab="wireshark" title="단축키 6">Wireshark</button>
+      <button data-tab="status" title="단축키 7">실행</button>
     </nav>
 
+    <div class="tab active" id="tab-packets">
+      <div class="filters">
+        <select id="f-site" aria-label="관측점"><option value="">모든 관측점</option></select>
+        <select id="f-node" aria-label="노드"><option value="">모든 노드</option></select>
+        <input id="f-text" type="search" placeholder="흐름 ID, 노드, 내용 (/)" aria-label="패킷 검색">
+        <button id="btn-pause" title="스페이스">일시정지</button>
+        <button id="btn-clear">지우기</button>
+      </div>
+      <div class="kinds" id="f-kinds" role="group" aria-label="종류"></div>
+      <div class="pkt-table-wrap" id="pkt-wrap">
+        <table class="pkt-table">
+          <thead><tr><th>시각(s)</th><th>출발 → 도착, 내용</th><th>종류</th><th>관측점</th></tr></thead>
+          <tbody id="pkt-body"></tbody>
+        </table>
+      </div>
+      <div class="detail" id="pkt-detail"><p class="muted">행을 고르면 계층별 해석과 16진수가 여기에 나온다.</p></div>
+    </div>
+
+    <div class="tab" id="tab-flows">
+      <div class="flow-head">
+        <div class="flow-summary" id="flow-summary"></div>
+        <div class="flow-actions">
+          <button id="btn-rerun-failed">실패만 다시 판정</button>
+          <label class="loopctl">연속 트래픽 간격 <input id="loop-int" type="number" min="0.3" step="0.1" value="1.5"> 초</label>
+        </div>
+      </div>
+      <p class="flow-warn hidden" id="flow-warn"></p>
+      <div class="kinds" id="flow-cats" role="group" aria-label="흐름 분류"></div>
+      <table class="flow-table">
+        <thead><tr><th>흐름</th><th>출발 → 도착</th><th>포트</th><th>기대</th><th>결과</th><th></th></tr></thead>
+        <tbody id="flow-body"></tbody>
+      </table>
+    </div>
+
     <div class="tab" id="tab-nodes">
-      <div class="muted pad-s">네트워크 화면은 Qtenv 창에서 본다. 여기서는 노드마다 주고받은 트래픽을 보고, 셸을 열거나 그 노드의 패킷만 본다.</div>
       <section class="node-detail hidden" id="node-detail" aria-live="polite"></section>
-      <table class="status-table">
-        <thead><tr><th>노드</th><th>구역</th><th>주소</th><th>상태</th><th></th></tr></thead>
+      <table class="status-table node-table">
+        <thead><tr><th>컨테이너</th><th>구역</th><th>주소</th><th>상태</th><th class="num">보냄</th><th class="num">받음</th><th></th></tr></thead>
         <tbody id="nodes-body"></tbody>
       </table>
     </div>
@@ -101,80 +141,41 @@
       </table>
     </div>
 
-    <div class="tab active" id="tab-packets">
-      <div class="filters">
-        <select id="f-site"><option value="">모든 관측점</option></select>
-        <select id="f-node"><option value="">모든 노드</option></select>
-        <label><input type="checkbox" class="f-proto" value="http" checked>HTTP</label>
-        <label><input type="checkbox" class="f-proto" value="pg" checked>PostgreSQL</label>
-        <label><input type="checkbox" class="f-proto" value="ot" checked>OT·우주</label>
-        <label><input type="checkbox" class="f-proto" value="drop" checked>방화벽 차단</label>
-        <label><input type="checkbox" class="f-proto" value="tcp" checked>TCP 제어</label>
-        <label><input type="checkbox" class="f-proto" value="icmp" checked>ICMP</label>
-        <label><input type="checkbox" class="f-proto" value="arp">ARP</label>
-        <input id="f-text" placeholder="흐름 ID·이름·내용 검색 (예: O2, 챔버, SQL)">
-        <button id="btn-pause">일시정지</button>
-        <button id="btn-clear">지우기</button>
-      </div>
-      <div class="pkt-table-wrap" id="pkt-wrap">
-        <table class="pkt-table">
-          <thead><tr><th>#</th><th>시각(s)</th><th>관측</th><th>출발 → 도착</th><th>종류</th><th>흐름</th><th>내용</th></tr></thead>
-          <tbody id="pkt-body"></tbody>
-        </table>
-      </div>
-      <div class="detail" id="pkt-detail"><div class="muted">패킷을 누르면 계층별 상세와 16진수가 보인다.</div></div>
-    </div>
-
-    <div class="tab" id="tab-flows">
-      <div class="flow-head">
-        <span class="muted" id="flow-src"></span>
-        <span class="loopctl">간격 <input id="loop-int" type="number" min="0.3" step="0.1" value="1.5">초</span>
-      </div>
-      <table class="flow-table">
-        <thead><tr><th>흐름</th><th>출발 → 도착</th><th>포트</th><th>기대</th><th>구분</th><th>결과</th><th>시간</th><th></th></tr></thead>
-        <tbody id="flow-body"></tbody>
-      </table>
-    </div>
-
     <div class="tab" id="tab-shells">
       <div class="shell-bar">
-        <select id="shell-node"></select>
+        <select id="shell-node" aria-label="컨테이너"></select>
         <button id="btn-shell" class="primary">셸 열기</button>
-        <span class="muted">컨테이너 안의 실제 셸이다. 이 셸의 트래픽도 INET 망을 지난다.</span>
       </div>
       <div class="shell-tabs" id="shell-tabs"></div>
-      <div class="shell-area" id="shell-area"><div class="muted pad">노드를 고르고 셸을 연다. 토폴로지에서 노드를 눌러도 된다.</div></div>
+      <div class="quick-cmds hidden" id="quick-cmds" aria-label="빠른 명령"></div>
+      <div class="shell-area" id="shell-area"><p class="muted pad">컨테이너를 고르고 셸을 연다. 셸에서 보낸 트래픽도 시뮬레이션 망과 방화벽을 지난다.</p></div>
     </div>
 
     <div class="tab" id="tab-wireshark">
-      <h3>현재 실행의 pcap 내려받기</h3>
-      <p class="muted">INET 라우터·방화벽이 기록한 실제 프레임이다. Wireshark에서 그대로 연다.
-        502는 Wireshark가 Modbus/TCP로 바로 해석한다. CCSDS(5001·5100)·ACU(5200)는 TCP 데이터로 보인다(CCSDS 헤더 해석은 패킷 탭 상세).</p>
-      <div class="dl" id="dl-links"></div>
-      <h3>Wireshark로 실시간 보기 (Windows)</h3>
-      <p class="muted">Windows에 Wireshark를 설치한 뒤 PowerShell에서 실행한다. 지금부터 들어오는 패킷이 Wireshark에 실시간으로 쌓인다.</p>
-      <div id="live-cmds"></div>
-      <h3>443 포트를 HTTP로 해석하기</h3>
-      <p class="muted">지금 443은 TLS 없는 임시 HTTP다. Wireshark는 443을 TLS로 보므로 <b>분석 → Decode As…</b>에서 TCP 443 → HTTP로 바꾼다.
-        같은 설정 파일: <a href="/static/wireshark/decode_as_entries" download>decode_as_entries</a>(Wireshark 설정 프로필 폴더에 넣는다).</p>
-      <p class="muted">INET pcap은 프레임 끝에 FCS 4바이트가 붙어 있다. Wireshark가 이를 trailer로 보이면
-        <b>Ethernet 설정 → Assume packets have FCS</b>를 켠다.</p>
+      <table class="status-table ws-table">
+        <thead><tr><th>관측점</th><th class="num">크기</th><th>pcap</th><th>실시간(PowerShell)</th></tr></thead>
+        <tbody id="ws-body"></tbody>
+      </table>
+      <ul class="ws-notes">
+        <li>Modbus/TCP(502)는 Wireshark가 바로 해석한다. CCSDS·ACU·NOS3 해석은 패킷 탭 상세에서 본다.</li>
+        <li>443은 TLS 없는 HTTP다. 분석 → Decode As…에서 HTTP로 바꾸거나 <a href="/static/wireshark/decode_as_entries" download>decode_as_entries</a>를 설정 프로필 폴더에 넣는다.</li>
+        <li>프레임 끝 4바이트는 FCS다. Ethernet 설정에서 "Assume packets have FCS"를 켠다.</li>
+      </ul>
     </div>
 
     <div class="tab" id="tab-status">
-      <div class="status-actions">
-        <button id="btn-sim-start">시뮬레이션 시작(Cmdenv)</button>
-        <button id="btn-qtenv">Qtenv로 시작</button>
-        <button id="btn-sim-stop" class="danger">시뮬레이션 정지</button>
-      </div>
-      <table class="status-table">
-        <thead><tr><th>컨테이너</th><th>상태</th><th>INET 연결</th><th>주소</th></tr></thead>
-        <tbody id="status-body"></tbody>
-      </table>
-      <h3>pcap 크기</h3>
-      <div id="pcap-sizes" class="muted"></div>
+      <section class="run-ctl">
+        <p class="run-state" id="run-state"></p>
+        <div class="status-actions">
+          <button id="btn-qtenv" class="primary">Qtenv로 시작</button>
+          <button id="btn-sim-start">화면 없이 시작(Cmdenv)</button>
+          <button id="btn-sim-stop" class="danger">시뮬레이션 정지</button>
+        </div>
+      </section>
+      <h3>관측점 pcap</h3>
+      <table class="status-table"><tbody id="pcap-body"></tbody></table>
       <h3>방화벽 차단(이번 실행)</h3>
-      <div id="drop-sizes" class="muted"></div>
+      <table class="status-table"><tbody id="drop-body"></tbody></table>
     </div>
   </section>
 </main>

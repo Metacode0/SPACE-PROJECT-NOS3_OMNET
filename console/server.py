@@ -28,6 +28,7 @@ import itertools
 import json
 import os
 import pty
+import re
 import secrets
 import shlex
 import struct
@@ -61,6 +62,10 @@ NOS3_ACTIONS = {
     "sync": ("sync",),                          # NOS3(42)와 우리 궤도의 시각 차·위치 차
 }
 NOS3_ACTION_TIMEOUT_S = 90
+SHUTDOWN_TIMEOUT_S = 3    # 끌 때 남은 요청(실시간 pcap 스트림 등)을 기다리는 시간
+SIM_IDLE_S = 10           # 시뮬레이션이 돌고 있는데 이만큼 새 pcap 기록이 없으면 멈춘 것으로 본다
+NOS3_SEEN_WINDOW_S = 120  # NOS3 흐름: 이 안(시뮬레이션 초)에 관측점에서 보였으면 통과
+SPACE_MARGIN_DEG = 1      # 우주 흐름: 앙각이 차폐각 + 이만큼 위일 때만 판정한다(flows.py와 같다)
 NOS3_OUTPUT_MAX = 4000
 PORT_PROTOS = ("tcp", "udp", "http", "pg", "ccsds", "modbus", "acu", "nos3")   # 포트가 있는 프로토콜. 흐름 ID를 붙인다
 ICMP_INFO = {8: "ping 요청", 0: "ping 응답"}
@@ -91,6 +96,15 @@ def load_console_config(live: Path) -> dict:
         SITES[key] = pcap["file"]
         SITE_LABEL[key] = pcap.get("label", key)
     return cfg
+
+
+def sim_time_limit(ini: Path) -> float | None:
+    """omnetpp.ini의 sim-time-limit(초). 없으면 None."""
+    try:
+        m = re.search(r"^sim-time-limit\s*=\s*([0-9.]+)\s*s\b", ini.read_text(encoding="utf-8"), re.M)
+    except OSError:
+        return None
+    return float(m.group(1)) if m else None
 
 
 def load_module(path: Path, name: str):
@@ -333,6 +347,8 @@ class PacketHub:
         self.model, self.results, self.drops_glob = model, results, drops_glob
         self.link = link                  # NOS3 연계 구간 집계(console.yaml에 nos3:가 있을 때)
         self.traffic = NodeTraffic()
+        self.latest_t = 0.0               # 지금까지 본 가장 늦은 pcap 시각(= 시뮬레이션 시각)
+        self.last_record_wall = 0.0       # 마지막으로 pcap 기록을 읽은 벽시계
         self.ring: collections.deque = collections.deque(maxlen=RING_SIZE)
         self.raw: dict[int, bytes] = {}
         self.drop_layers: dict[int, list] = {}
@@ -391,6 +407,8 @@ class PacketHub:
             self.link.observe((flow or "").rstrip("↩"), site, d["nos3"], t)
 
     async def add(self, site: str, t: float, data: bytes) -> None:
+        self.latest_t = max(self.latest_t, t)
+        self.last_record_wall = time.time()
         d = dissect.dissect(data, detail=False)   # 목록용: 텔레메트리 필드는 상세를 열 때 푼다
         if d["proto"] == "other" and "src" not in d:
             return
@@ -536,6 +554,9 @@ class App:
         self.runtime = Path(os.environ.get("LIVE_RUNTIME") or self.live / "runtime")
         orbit_src = self.live / "services" / "ot_sim.py"
         self.ot_sim = load_module(orbit_src, "ot_sim_mod") if orbit_src.exists() else None
+        banner_src = self.live / "tools" / "node_banner.py"
+        self.banner = load_module(banner_src, "node_banner_mod") if banner_src.exists() else None
+        self.sim_limit = sim_time_limit(self.live / "simulations" / "omnetpp.ini")
         self.token = args.token or secrets.token_urlsafe(18)
         self.allowed_origins = {f"http://localhost:{args.port}", f"http://127.0.0.1:{args.port}"}
         self.loop_task: asyncio.Task | None = None
@@ -584,10 +605,16 @@ class App:
         wired = {n: tc_wired(e) for n, e in self.model.bindings.items()}
         sim = self.sim_ui()
         run_dir = self.hub.latest()
+        hub = self.hub
+        idle = round(time.time() - hub.last_record_wall, 1) if hub.last_record_wall else None
+        traffic = {n: [sum(c[0] for c in v["sent"].values()), sum(c[0] for c in v["recv"].values())]
+                   for n, v in hub.traffic.nodes.items() if n in self.model.bindings}
         return web.json_response({
             "containers": containers, "wired": wired, "sim": sim, "run": run_dir.name if run_dir else None,
-            "pcaps": pcap_sizes(run_dir), "loop": self.loop_state, "packets": self.hub.next_id - 1,
-            "drops": self.hub.drop_counts, "flow_results": self.flow_results,
+            "pcaps": pcap_sizes(run_dir), "loop": self.loop_state, "packets": hub.next_id - 1,
+            "drops": hub.drop_counts, "flow_results": self.flow_results, "traffic": traffic,
+            "sim_clock": {"t": round(hub.latest_t, 1), "limit": self.sim_limit, "idle_s": idle,
+                          "idle_limit_s": SIM_IDLE_S},
         })
 
     async def space_state(self, request: web.Request) -> web.StreamResponse:
@@ -631,6 +658,13 @@ class App:
                  if not line.startswith("Warning: overwriting previous environment")]   # env.sh의 setenv 경고
         return web.json_response({"ok": proc.returncode == 0, "output": "\n".join(lines)[-NOS3_OUTPUT_MAX:]})
 
+    async def node_commands(self, request: web.Request) -> web.StreamResponse:
+        """셸 빠른 명령: 이 노드가 시작하는 흐름과 장비 손 명령(live_ot/tools/node_banner.py)."""
+        node = request.match_info["node"]
+        if node not in self.model.bindings:
+            return web.json_response({"error": "없는 컨테이너"}, status=404)
+        return web.json_response({"node": node, "commands": self.banner.commands(node) if self.banner else []})
+
     async def node_state(self, request: web.Request) -> web.StreamResponse:
         node = request.match_info["node"]
         if node not in self.model.node_by_id:
@@ -655,8 +689,46 @@ class App:
 
     # -------------------------------------------------------------- 흐름
 
+    def _flow_result(self, f: dict, status: str, seconds: float, output: str) -> dict:
+        r = {"id": f["id"], "status": status, "seconds": round(seconds, 3), "output": output[-160:],
+             "at": time.strftime("%H:%M:%S")}
+        self.flow_results[f["id"]] = r
+        return r
+
+    def satellite_elevation(self) -> tuple[float, float] | None:
+        """(지금 앙각, 차폐각). 우주 구간이 없는 실행 폴더면 None."""
+        sc = space.load_json(self.runtime / "scenario.json") if self.ot_sim else None
+        if not sc:
+            return None
+        return self.ot_sim.elevation_now(sc), self.ot_sim.horizon_mask(sc)
+
+    def judge_nos3_flow(self, f: dict) -> tuple[str, str]:
+        """NOS3 흐름은 탐침을 보낼 수 없어(실제 NOS3 트래픽) 관측점에서 최근에 보였는지로 판정한다."""
+        snap = self.hub.link.snapshot() if self.hub.link else {"up": [], "down": []}
+        hops = [h for h in snap["up"] + snap["down"] if h["flow"] == f["id"]]
+        seen = [h for h in hops if h["age"] is not None and h["age"] <= NOS3_SEEN_WINDOW_S]
+        if seen:
+            where = ", ".join(f"{SITE_LABEL.get(h['site'], h['site'])} {h['count']}개" for h in seen)
+            return "PASS", f"최근 {NOS3_SEEN_WINDOW_S} s 안에 관측: {where}"
+        return "FAIL", f"최근 {NOS3_SEEN_WINDOW_S} s 안에 관측점에서 보이지 않았다(패스 중 텔레메트리를 켜고 다시 판정)"
+
     async def run_flow(self, f: dict) -> dict:
-        """흐름 하나를 출발 컨테이너에서 실제로 보내 판정한다. 허용 흐름은 성공해야, 차단 흐름은 실패해야 PASS다."""
+        """흐름 하나를 판정한다. 허용 흐름은 성공해야, 차단 흐름은 실패해야 PASS다.
+        우주 흐름은 위성이 보일 때만 보내고(아니면 SKIP), NOS3 흐름은 관측점 집계로 판정한다."""
+        scope = f.get("scope")
+        if scope in ("space-pass", "nos3"):
+            sky = self.satellite_elevation()
+            if sky and sky[0] < sky[1] + SPACE_MARGIN_DEG and scope == "space-pass":
+                r = self._flow_result(f, "SKIP", 0, f"위성이 안 보여 판정하지 않음(앙각 {sky[0]:.1f}°, 차폐 {sky[1]:g}°)")
+                await self.hub.broadcast({"type": "flow", "result": r})
+                return r
+            if scope == "nos3":
+                status, text = self.judge_nos3_flow(f)
+                if status == "FAIL" and sky and sky[0] < sky[1] + SPACE_MARGIN_DEG:
+                    status, text = "SKIP", f"위성이 안 보이고 최근 관측도 없다(앙각 {sky[0]:.1f}°)"
+                r = self._flow_result(f, status, 0, text)
+                await self.hub.broadcast({"type": "flow", "result": r})
+                return r
         ip = self.model.bindings[f["dst"]]["ip"]
         cmd, want = self.flows.flow_cmd("docker", f, ip)
         t0 = time.monotonic()
@@ -673,9 +745,7 @@ class App:
             ok = rc == 0 and want in text
         else:
             ok = rc != 0
-        r = {"id": f["id"], "status": "PASS" if ok else "FAIL", "seconds": round(time.monotonic() - t0, 3),
-             "output": text[-160:], "at": time.strftime("%H:%M:%S")}
-        self.flow_results[f["id"]] = r
+        r = self._flow_result(f, "PASS" if ok else "FAIL", time.monotonic() - t0, text)
         await self.hub.broadcast({"type": "flow", "result": r})
         return r
 
@@ -873,6 +943,7 @@ def main() -> int:
         web.get("/api/nos3", app_state.nos3_state),
         web.post("/api/nos3/action", app_state.nos3_action),
         web.get("/api/node/{node}", app_state.node_state),
+        web.get("/api/node/{node}/commands", app_state.node_commands),
         web.get("/api/packet/{pid}", app_state.packet_detail),
         web.post("/api/flow/{fid}", app_state.flow_one),
         web.post("/api/flows/all", app_state.flow_all),
@@ -890,9 +961,20 @@ def main() -> int:
             app[f"tail_{site}"] = asyncio.create_task(app_state.hub.tail(site))
         app["tail_drops"] = asyncio.create_task(app_state.hub.tail_drops())
     app.on_startup.append(start_tailers)
+
+    async def stop_background(app):   # 끝없이 도는 pcap 따라읽기·차단 로그·연속 트래픽을 끝내고, 열린 화면 연결을 닫는다
+        tasks = [app[k] for k in list(app) if isinstance(k, str) and k.startswith("tail_")]
+        if app_state.loop_task:
+            tasks.append(app_state.loop_task)
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+        for ws in list(app_state.hub.clients):
+            await ws.close()
+    app.on_shutdown.append(stop_background)
     where = f"{args.live}, {app_state.model.sot.relative_to(REPO)}"
     print(f"웹 콘솔({where}): http://localhost:{args.port}/?token={app_state.token}", flush=True)
-    web.run_app(app, host=args.host, port=args.port, print=None)
+    web.run_app(app, host=args.host, port=args.port, print=None, shutdown_timeout=SHUTDOWN_TIMEOUT_S)
     return 0
 
 

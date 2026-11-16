@@ -89,6 +89,7 @@ def test_sims_xml_sets_start_retries_and_radio():
     assert all(f"<max-connection-attempts>{ns.RETRY_ATTEMPTS}<" in b and f"<retry-wait-seconds>{ns.RETRY_WAIT}<" in b
                for b in providers)
     assert "<ip>0.0.0.0</ip>" in out and "/dtwin/lib/libgeneric_radio_sim.so" in out
+    assert "<library>/dtwin/lib/libnos_time_driver.so</library>" in out   # 밀림 없는 시각 구동기 사본
     assert ns.sims_xml(out, 1794360000.0) == out          # 다시 돌려도 같다
 
 

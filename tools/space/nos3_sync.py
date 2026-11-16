@@ -8,7 +8,7 @@
       바꿔 42 궤도 파일에 RV로 넣는다. 지구 고정 ↔ 관성 회전은 42와 같은 식(cwn42, 세차·장동 포함)으로 계산한다.
       42는 섭동 없는 2체 운동이라 그 뒤로도 우리 궤도와 같이 간다.
 
-    nos3_sync.py sims-xml SRC OUT --start UNIX            NOS3 장비 모의기 설정 사본(시작 시각, 42 접속 재시도, radio UDP판)
+    nos3_sync.py sims-xml SRC OUT --start UNIX            NOS3 장비 모의기 설정 사본(시작 시각, 42 접속 재시도, radio UDP판, 밀림 없는 시각 구동기)
     nos3_sync.py inout SRC_DIR OUT_DIR --scenario JSON --time JSON --cwn PATH [--graphics]
                                                           42 입력 폴더 사본(시작 시각, 궤도 RV). time.json에 epoch를 적는다
     nos3_sync.py measure --scenario JSON [--text] < 'docker logs -t sc01_gps'
@@ -150,7 +150,11 @@ def sims_xml(src: str, start_unix: float) -> str:
     radio = re.sub(r"(<name>radio</name>\s*<ip>)radio-sim(</ip>)", r"\g<1>0.0.0.0\g<2>", s[start:end])
     radio = radio.replace("<library>libgeneric_radio_sim.so</library>", "<library>/dtwin/lib/libgeneric_radio_sim.so</library>")
     assert "/dtwin/lib/libgeneric_radio_sim.so" in radio and "<ip>0.0.0.0</ip>" in radio
-    return s[:start] + radio + s[end:]
+    s = s[:start] + radio + s[end:]
+    # 시각 구동기: 밀림 없는 사본(build_udp.sh). 원본은 틱마다 10 ms를 넘긴 시간이 쌓여 벽시계보다 느려진다
+    s = s.replace("<library>libnos_time_driver.so</library>", "<library>/dtwin/lib/libnos_time_driver.so</library>")
+    assert "/dtwin/lib/libnos_time_driver.so" in s
+    return s
 
 
 def _set_line(text: str, comment: str, value: str) -> str:

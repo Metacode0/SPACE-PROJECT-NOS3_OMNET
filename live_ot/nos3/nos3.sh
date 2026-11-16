@@ -101,6 +101,8 @@ onboard_start() {
     local margin="${NOS3_START_MARGIN:-25}" delta start
     docker rm -f "${ONBOARD[@]}" >/dev/null 2>&1 || true   # 한 번에(없는 이름은 건너뛴다)
     need_cwn
+    # 고친 NOS3 사본(UDP판 CryptoLib·radio-sim, 밀림 없는 시각 구동기)이 없으면 먼저 만든다
+    [[ -f "$RUNTIME/nos3/lib/libnos_time_driver.so" ]] || "$LIVE_ROOT/nos3/build_udp.sh"
     [[ -f "$SCENARIO" ]] || python3 "$LIVE_REPO/tools/space/space_scenario.py" runtime "$LIVE_ROOT/space.yaml" "$SCENARIO" >/dev/null
     delta="$(jget "$TIMEJSON" delta 0.1 || echo 0.1)"
     start=$(( $(date +%s) + margin ))

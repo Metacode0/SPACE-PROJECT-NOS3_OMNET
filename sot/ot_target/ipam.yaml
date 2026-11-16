@@ -1,0 +1,129 @@
+# 주소 규칙: 10.<사이트>.<수준 코드>.0/24
+#   사이트: 대전 10, 경남 20, 전남 30, WAN 10.0.x.0/30
+#   수준 코드: L4 = 40~42, L3.5 = 35, L3 = 30~31, L2 = 20, L1 = 10, L0(우주 구간) = 1~2
+# 주소만 보고 수준을 알 수 있게 해서 방화벽 규칙과 검토를 단순하게 한다.
+# 02 설계의 제안 주소(10.10.10/20/30 등)는 아직 할당 전이므로 이 규칙으로 바꾼다.
+subnets:
+  - {id: wan-core, prefix: 10.0.0.0/30}
+  - {id: wan-core-b, prefix: 10.0.0.4/30}
+  - {id: wan-dj-1, prefix: 10.0.1.0/30}
+  - {id: wan-dj-2, prefix: 10.0.1.4/30}
+  - {id: wan-gn-1, prefix: 10.0.2.0/30}
+  - {id: wan-gn-2, prefix: 10.0.2.4/30}
+  - {id: wan-jn-1, prefix: 10.0.3.0/30}
+  - {id: wan-jn-2, prefix: 10.0.3.4/30}
+  - {id: dj-user, prefix: 10.10.40.0/24}
+  - {id: dj-app, prefix: 10.10.41.0/24}
+  - {id: dj-data, prefix: 10.10.42.0/24}
+  - {id: gn-ent, prefix: 10.20.40.0/24}
+  - {id: gn-dmz, prefix: 10.20.35.0/24}
+  - {id: gn-ops-app, prefix: 10.20.30.0/24}
+  - {id: gn-ops-data, prefix: 10.20.31.0/24}
+  - {id: gn-sup, prefix: 10.20.20.0/24}
+  - {id: gn-ctl, prefix: 10.20.10.0/24}
+  - {id: jn-ent, prefix: 10.30.40.0/24}
+  - {id: jn-dmz, prefix: 10.30.35.0/24}
+  - {id: jn-ops-app, prefix: 10.30.30.0/24}
+  - {id: jn-ops-data, prefix: 10.30.31.0/24}
+  - {id: jn-sup, prefix: 10.30.20.0/24}
+  - {id: jn-ctl, prefix: 10.30.10.0/24}
+  - {id: jn-space-bus, prefix: 10.30.1.0/24, note: 위성 탑재망}
+  - {id: jn-space-rf, prefix: 10.30.2.0/30, note: 지상국↔위성 S밴드 무선 구간}
+
+interfaces:
+  # WAN
+  - {if: wan-core1.eth0, addr: 10.0.0.1/30}
+  - {if: wan-core2.eth0, addr: 10.0.0.2/30}
+  - {if: wan-core1.eth4, addr: 10.0.0.5/30}
+  - {if: wan-core2.eth4, addr: 10.0.0.6/30}
+  - {if: wan-core1.eth1, addr: 10.0.1.1/30}
+  - {if: dj-fw.eth0, addr: 10.0.1.2/30}
+  - {if: wan-core2.eth1, addr: 10.0.1.5/30}
+  - {if: dj-fw.eth1, addr: 10.0.1.6/30}
+  - {if: wan-core1.eth2, addr: 10.0.2.1/30}
+  - {if: gn-fw-edge.eth0, addr: 10.0.2.2/30}
+  - {if: wan-core2.eth2, addr: 10.0.2.5/30}
+  - {if: gn-fw-edge.eth1, addr: 10.0.2.6/30}
+  - {if: wan-core1.eth3, addr: 10.0.3.1/30}
+  - {if: jn-fw-edge.eth0, addr: 10.0.3.2/30}
+  - {if: wan-core2.eth3, addr: 10.0.3.5/30}
+  - {if: jn-fw-edge.eth1, addr: 10.0.3.6/30}
+  # 대전
+  - {if: dj-fw.eth2, addr: 10.10.40.1/24}
+  - {if: dj-fw.eth3, addr: 10.10.41.1/24}
+  - {if: dj-fw.eth4, addr: 10.10.42.1/24}
+  - {if: workload-driver.eth0, addr: 10.10.40.10/24}
+  - {if: dev-api.eth0, addr: 10.10.41.10/24}
+  - {if: dev-objects.eth0, addr: 10.10.42.10/24}
+  - {if: dev-db.eth0, addr: 10.10.42.20/24}
+  # 경남
+  - {if: gn-fw-edge.eth2, addr: 10.20.40.1/24}
+  - {if: gn-fw-idmz.eth0, addr: 10.20.40.2/24}
+  - {if: gn-fw-idmz.eth1, addr: 10.20.35.1/24}
+  - {if: gn-fw-idmz.eth2, addr: 10.20.30.1/24}
+  - {if: gn-fw-idmz.eth3, addr: 10.20.31.1/24}
+  - {if: gn-fw-ctl.eth0, addr: 10.20.30.2/24}
+  - {if: gn-fw-ctl.eth1, addr: 10.20.20.1/24}
+  - {if: gn-fw-ctl.eth2, addr: 10.20.10.1/24}
+  - {if: test-gw.eth0, addr: 10.20.35.10/24}
+  - {if: test-api.eth0, addr: 10.20.30.10/24}
+  - {if: test-objects.eth0, addr: 10.20.31.10/24}
+  - {if: test-db.eth0, addr: 10.20.31.20/24}
+  - {if: gn-ccs.eth0, addr: 10.20.20.10/24}
+  - {if: gn-scada.eth0, addr: 10.20.20.11/24}
+  - {if: gn-egse.eth0, addr: 10.20.10.10/24}
+  - {if: gn-tvac-plc.eth0, addr: 10.20.10.11/24}
+  # 전남
+  - {if: jn-fw-edge.eth2, addr: 10.30.40.1/24}
+  - {if: jn-fw-idmz.eth0, addr: 10.30.40.2/24}
+  - {if: jn-fw-idmz.eth1, addr: 10.30.35.1/24}
+  - {if: jn-fw-idmz.eth2, addr: 10.30.30.1/24}
+  - {if: jn-fw-idmz.eth3, addr: 10.30.31.1/24}
+  - {if: jn-fw-ctl.eth0, addr: 10.30.30.2/24}
+  - {if: jn-fw-ctl.eth1, addr: 10.30.20.1/24}
+  - {if: jn-fw-ctl.eth2, addr: 10.30.10.1/24}
+  - {if: rel-gw.eth0, addr: 10.30.35.10/24}
+  - {if: ops-api.eth0, addr: 10.30.30.10/24}
+  - {if: ops-objects.eth0, addr: 10.30.31.10/24}
+  - {if: ops-db.eth0, addr: 10.30.31.20/24}
+  - {if: jn-mcs.eth0, addr: 10.30.20.10/24}
+  - {if: jn-fds.eth0, addr: 10.30.20.11/24}
+  - {if: jn-fep.eth0, addr: 10.30.10.10/24}
+  - {if: jn-acu.eth0, addr: 10.30.10.11/24}
+  - {if: jn-gs-rf.eth0, addr: 10.30.10.5/24}
+  - {if: jn-gs-rf.wlan0, addr: 10.30.2.1/30}
+  - {if: jn-sat-rf.wlan0, addr: 10.30.2.2/30}
+  - {if: jn-sat-rf.eth0, addr: 10.30.1.1/24}
+  - {if: jn-sat.eth0, addr: 10.30.1.10/24}
+  - {if: jn-gsw.eth0, addr: 10.30.20.12/24}
+  - {if: jn-crypto.eth0, addr: 10.30.10.12/24}
+  - {if: jn-nos3.eth0, addr: 10.30.1.11/24}
+
+# 단말 경로. Docker 컨테이너의 라우팅 표도 여기서 생성한다(INET 구성기는 컨테이너를 설정하지 않는다).
+# L3 앱 세그먼트 단말은 L2 감시망으로만 제어 방화벽(.2)을 거친다. L1로 가는 경로는 일부러 두지 않는다(G11).
+endpoints:
+  - {node: workload-driver, gateway: 10.10.40.1}
+  - {node: dev-api, gateway: 10.10.41.1}
+  - {node: dev-objects, gateway: 10.10.42.1}
+  - {node: dev-db, gateway: 10.10.42.1}
+  - {node: test-gw, gateway: 10.20.35.1}
+  - {node: test-api, gateway: 10.20.30.1, routes: [{prefix: 10.20.20.0/24, via: 10.20.30.2}]}
+  - {node: test-objects, gateway: 10.20.31.1}
+  - {node: test-db, gateway: 10.20.31.1}
+  - {node: gn-ccs, gateway: 10.20.20.1}
+  - {node: gn-scada, gateway: 10.20.20.1}
+  - {node: gn-egse, gateway: 10.20.10.1}
+  - {node: gn-tvac-plc, gateway: 10.20.10.1}
+  - {node: rel-gw, gateway: 10.30.35.1}
+  - {node: ops-api, gateway: 10.30.30.1, routes: [{prefix: 10.30.20.0/24, via: 10.30.30.2}]}
+  - {node: ops-objects, gateway: 10.30.31.1}
+  - {node: ops-db, gateway: 10.30.31.1}
+  - {node: jn-mcs, gateway: 10.30.20.1}
+  - {node: jn-fds, gateway: 10.30.20.1}
+  - {node: jn-fep, gateway: 10.30.10.1, routes: [{prefix: 10.30.1.0/24, via: 10.30.10.5}]}   # 위성은 지상국 안테나·RF를 거친다
+  - {node: jn-acu, gateway: 10.30.10.1}
+  - {node: jn-sat, gateway: 10.30.1.1}
+  - {node: jn-gsw, gateway: 10.30.20.1}
+  - {node: jn-crypto, gateway: 10.30.10.1, routes: [{prefix: 10.30.1.0/24, via: 10.30.10.5}]}   # 위성은 지상국 안테나·RF를 거친다
+  # NOS3 radio-sim은 기본 경로를 NOS3 위성 내부망에 둔다(attach: extra). 지상국으로 가는 경로만 INET으로 보낸다
+  - {node: jn-nos3, gateway: 10.30.1.1, routes: [{prefix: 10.30.10.0/24, via: 10.30.1.1}]}

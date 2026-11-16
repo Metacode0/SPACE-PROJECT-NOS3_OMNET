@@ -1,0 +1,15 @@
+title: 파일럿 A · 실제 Docker ↔ INET 접속 시험
+page_name: 파일럿 A
+coords: uv
+grid: [95, 55]
+plate_margin: 0.6
+place:
+  pa-sw1: [0, 0]
+  pa-r1: [0, -1.6]
+  pa-sw2: [0, -3.4]
+rows:
+  pa-sw1: {start: [0, 1.4], step: [0, 1.4]}
+  pa-sw2: {start: [0, -1.4], step: [0, -1.4]}
+legend_override:
+  - ["#1A7F37", "● 실제 Docker 단말: busybox 컨테이너. TAP·bridge·veth로 INET 단말에 붙는다(02 §4)"]
+  - ["#1F6FEB", "A3 링크는 100 Mb/s·100 km. 처리량·지연으로 INET 통과를 판별한다"]

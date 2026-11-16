@@ -1,0 +1,58 @@
+# 02 설계 §3의 제안 주소. 아직 할당하지 않은 값이다.
+subnets:
+  - {id: wan-dj, prefix: 10.0.1.0/30}
+  - {id: wan-gn, prefix: 10.0.2.0/30}
+  - {id: wan-jn, prefix: 10.0.3.0/30}
+  - {id: dj-uplink, prefix: 10.10.0.0/30}
+  - {id: gn-uplink, prefix: 10.20.0.0/30}
+  - {id: jn-uplink, prefix: 10.30.0.0/30}
+  - {id: dj-user, prefix: 10.10.10.0/24}
+  - {id: dj-app, prefix: 10.10.20.0/24}
+  - {id: dj-data, prefix: 10.10.30.0/24}
+  - {id: gn-app, prefix: 10.20.20.0/24}
+  - {id: gn-data, prefix: 10.20.30.0/24}
+  - {id: jn-app, prefix: 10.30.20.0/24}
+  - {id: jn-data, prefix: 10.30.30.0/24}
+
+interfaces:
+  - {if: wan-core.eth0, addr: 10.0.1.1/30}
+  - {if: dj-reg.eth0, addr: 10.0.1.2/30}
+  - {if: wan-core.eth1, addr: 10.0.2.1/30}
+  - {if: gn-reg.eth0, addr: 10.0.2.2/30}
+  - {if: wan-core.eth2, addr: 10.0.3.1/30}
+  - {if: jn-reg.eth0, addr: 10.0.3.2/30}
+  - {if: dj-reg.eth1, addr: 10.10.0.1/30}
+  - {if: dj-edge.eth0, addr: 10.10.0.2/30}
+  - {if: gn-reg.eth1, addr: 10.20.0.1/30}
+  - {if: gn-edge.eth0, addr: 10.20.0.2/30}
+  - {if: jn-reg.eth1, addr: 10.30.0.1/30}
+  - {if: jn-edge.eth0, addr: 10.30.0.2/30}
+  - {if: dj-edge.eth1, addr: 10.10.10.1/24}
+  - {if: dj-edge.eth2, addr: 10.10.20.1/24}
+  - {if: dj-edge.eth3, addr: 10.10.30.1/24}
+  - {if: gn-edge.eth1, addr: 10.20.20.1/24}
+  - {if: gn-edge.eth2, addr: 10.20.30.1/24}
+  - {if: jn-edge.eth1, addr: 10.30.20.1/24}
+  - {if: jn-edge.eth2, addr: 10.30.30.1/24}
+  - {if: workload-driver.eth0, addr: 10.10.10.10/24}
+  - {if: dev-api.eth0, addr: 10.10.20.10/24}
+  - {if: dev-objects.eth0, addr: 10.10.30.10/24}
+  - {if: dev-db.eth0, addr: 10.10.30.20/24}
+  - {if: test-api.eth0, addr: 10.20.20.10/24}
+  - {if: test-objects.eth0, addr: 10.20.30.10/24}
+  - {if: test-db.eth0, addr: 10.20.30.20/24}
+  - {if: ops-api.eth0, addr: 10.30.20.10/24}
+  - {if: ops-objects.eth0, addr: 10.30.30.10/24}
+  - {if: ops-db.eth0, addr: 10.30.30.20/24}
+
+endpoints:
+  - {node: workload-driver, gateway: 10.10.10.1}
+  - {node: dev-api, gateway: 10.10.20.1}
+  - {node: dev-objects, gateway: 10.10.30.1}
+  - {node: dev-db, gateway: 10.10.30.1}
+  - {node: test-api, gateway: 10.20.20.1}
+  - {node: test-objects, gateway: 10.20.30.1}
+  - {node: test-db, gateway: 10.20.30.1}
+  - {node: ops-api, gateway: 10.30.20.1}
+  - {node: ops-objects, gateway: 10.30.30.1}
+  - {node: ops-db, gateway: 10.30.30.1}

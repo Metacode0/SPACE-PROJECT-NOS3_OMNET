@@ -1,0 +1,71 @@
+# 02 설계(docs/design/02_docker_network_workflow_design.md §3)를 그대로 옮긴 대조용 SoT.
+# 02는 회사 경계를 보안 구역으로 보지 않는다. 여기서는 OT 규칙과 비교하려고 사이트를 구역으로 두었다.
+# 길이는 phase1_spaceeco의 시나리오 가정값(WAN 100/200/250 km, 지역–기업 10 km, LAN 100 m, 단말 30 m)이다.
+meta:
+  name: current_02
+  status: current-design
+  source: docs/design/02_docker_network_workflow_design.md §3 (2026-11-09)
+  profile: ot
+  description: 단일 WAN core 트리, 방화벽 없음. 24노드·23링크.
+
+sites:
+  - {id: dj, name: 대전, role: development}
+  - {id: gn, name: 경남, role: manufacturing-test}
+  - {id: jn, name: 전남, role: operations}
+
+zones:
+  - {id: wan, site: null, level: 5, transit: true, sl_t: null, note: WAN core와 지역 router(사업자 지역망으로 본다)}
+  - {id: dj-site, site: dj, level: 4, transit: false, sl_t: null}
+  - {id: gn-site, site: gn, level: 4, transit: false, sl_t: null}
+  - {id: jn-site, site: jn, level: 4, transit: false, sl_t: null}
+
+nodes:
+  - {id: wan-core, label: 사업자 WAN 코어, role: router, zone: wan, type: DtRouter}
+  - {id: dj-reg, label: 대전 지역망 라우터, role: router, zone: wan, type: DtRouter}
+  - {id: gn-reg, label: 경남 지역망 라우터, role: router, zone: wan, type: DtRouter}
+  - {id: jn-reg, label: 전남 지역망 라우터, role: router, zone: wan, type: DtRouter}
+  - {id: dj-edge, label: 대전 경계 라우터, role: router, zone: dj-site, type: DtRouter}
+  - {id: gn-edge, label: 경남 경계 라우터, role: router, zone: gn-site, type: DtRouter}
+  - {id: jn-edge, label: 전남 경계 라우터, role: router, zone: jn-site, type: DtRouter}
+  - {id: dj-user-sw, label: 대전 사용자망 스위치, role: switch, zone: dj-site, type: DtSwitch}
+  - {id: dj-app-sw, label: 대전 업무망 스위치, role: switch, zone: dj-site, type: DtSwitch}
+  - {id: dj-data-sw, label: 대전 데이터망 스위치, role: switch, zone: dj-site, type: DtSwitch}
+  - {id: gn-app-sw, label: 경남 업무망 스위치, role: switch, zone: gn-site, type: DtSwitch}
+  - {id: gn-data-sw, label: 경남 데이터망 스위치, role: switch, zone: gn-site, type: DtSwitch}
+  - {id: jn-app-sw, label: 전남 업무망 스위치, role: switch, zone: jn-site, type: DtSwitch}
+  - {id: jn-data-sw, label: 전남 데이터망 스위치, role: switch, zone: jn-site, type: DtSwitch}
+  - {id: workload-driver, label: 업무 요청 단말, role: host, zone: dj-site, realization: docker, type: RealEndpoint}
+  - {id: dev-api, label: 개발 업무 서버, role: server, zone: dj-site, realization: docker, type: RealEndpoint}
+  - {id: dev-objects, label: 개발 파일 저장소, role: server, zone: dj-site, realization: docker, type: RealEndpoint}
+  - {id: dev-db, label: 개발 DB, role: server, zone: dj-site, realization: docker, type: RealEndpoint}
+  - {id: test-api, label: 시험 업무 서버, role: server, zone: gn-site, realization: docker, type: RealEndpoint}
+  - {id: test-objects, label: 시험 파일 저장소, role: server, zone: gn-site, realization: docker, type: RealEndpoint}
+  - {id: test-db, label: 시험 DB, role: server, zone: gn-site, realization: docker, type: RealEndpoint}
+  - {id: ops-api, label: 운용 업무 서버, role: server, zone: jn-site, realization: docker, type: RealEndpoint}
+  - {id: ops-objects, label: 운용 파일 저장소, role: server, zone: jn-site, realization: docker, type: RealEndpoint}
+  - {id: ops-db, label: 운용 DB, role: server, zone: jn-site, realization: docker, type: RealEndpoint}
+
+links:
+  - {id: L01, a: wan-core.eth0, b: dj-reg.eth0, channel: Eth1G, length_m: 100000, length_source: assumed}
+  - {id: L02, a: wan-core.eth1, b: gn-reg.eth0, channel: Eth1G, length_m: 200000, length_source: assumed}
+  - {id: L03, a: wan-core.eth2, b: jn-reg.eth0, channel: Eth1G, length_m: 250000, length_source: assumed}
+  - {id: L04, a: dj-reg.eth1, b: dj-edge.eth0, channel: Eth1G, length_m: 10000, length_source: assumed}
+  - {id: L05, a: gn-reg.eth1, b: gn-edge.eth0, channel: Eth1G, length_m: 10000, length_source: assumed}
+  - {id: L06, a: jn-reg.eth1, b: jn-edge.eth0, channel: Eth1G, length_m: 10000, length_source: assumed}
+  - {id: L07, a: dj-edge.eth1, b: dj-user-sw.p0, channel: Eth1G, length_m: 100, length_source: assumed}
+  - {id: L08, a: dj-edge.eth2, b: dj-app-sw.p0, channel: Eth1G, length_m: 100, length_source: assumed}
+  - {id: L09, a: dj-edge.eth3, b: dj-data-sw.p0, channel: Eth1G, length_m: 100, length_source: assumed}
+  - {id: L10, a: gn-edge.eth1, b: gn-app-sw.p0, channel: Eth1G, length_m: 100, length_source: assumed}
+  - {id: L11, a: gn-edge.eth2, b: gn-data-sw.p0, channel: Eth1G, length_m: 100, length_source: assumed}
+  - {id: L12, a: jn-edge.eth1, b: jn-app-sw.p0, channel: Eth1G, length_m: 100, length_source: assumed}
+  - {id: L13, a: jn-edge.eth2, b: jn-data-sw.p0, channel: Eth1G, length_m: 100, length_source: assumed}
+  - {id: L14, a: dj-user-sw.p1, b: workload-driver.eth0, channel: Eth1G, length_m: 30, length_source: assumed}
+  - {id: L15, a: dj-app-sw.p1, b: dev-api.eth0, channel: Eth1G, length_m: 30, length_source: assumed}
+  - {id: L16, a: dj-data-sw.p1, b: dev-objects.eth0, channel: Eth1G, length_m: 30, length_source: assumed}
+  - {id: L17, a: dj-data-sw.p2, b: dev-db.eth0, channel: Eth1G, length_m: 30, length_source: assumed}
+  - {id: L18, a: gn-app-sw.p1, b: test-api.eth0, channel: Eth1G, length_m: 30, length_source: assumed}
+  - {id: L19, a: gn-data-sw.p1, b: test-objects.eth0, channel: Eth1G, length_m: 30, length_source: assumed}
+  - {id: L20, a: gn-data-sw.p2, b: test-db.eth0, channel: Eth1G, length_m: 30, length_source: assumed}
+  - {id: L21, a: jn-app-sw.p1, b: ops-api.eth0, channel: Eth1G, length_m: 30, length_source: assumed}
+  - {id: L22, a: jn-data-sw.p1, b: ops-objects.eth0, channel: Eth1G, length_m: 30, length_source: assumed}
+  - {id: L23, a: jn-data-sw.p2, b: ops-db.eth0, channel: Eth1G, length_m: 30, length_source: assumed}

@@ -1,0 +1,30 @@
+# 파일럿 A: 실제 Docker 컨테이너 두 개가 INET 시뮬레이션 망(스위치 2·라우터 1)으로만 통신하는지 확인한다.
+# 근거: docs/design/02_docker_network_workflow_design.md §4(Docker↔INET 접속 계약), §11 A
+# A3 링크는 일부러 100 Mb/s·100 km로 둔다. 처리량이 100 Mb/s 아래로 묶이고 왕복 지연이 1 ms 이상 늘면
+# 트래픽이 INET을 지났다는 독립 근거가 된다(호스트 veth로 우회하면 수 Gb/s, 수십 µs가 나온다).
+meta:
+  name: pilot_a
+  status: proposal
+  source: docs/design/02_docker_network_workflow_design.md §11 A
+  profile: ot
+  description: 실제 컨테이너 2개, INET 스위치 2·라우터 1, 단일 경로
+
+sites:
+  - {id: lab, name: 파일럿 A, role: connectivity-pilot}
+
+zones:
+  - {id: pa-lab, site: lab, level: 4, transit: false, sl_t: null, note: 접속 시험망. 보안 구역이 아니다}
+
+nodes:
+  - {id: pa-client, label: 시험 요청 컨테이너, role: host, zone: pa-lab, realization: docker, type: RealEndpoint, function: 시험 요청 측 컨테이너}
+  - {id: pa-server, label: 시험 HTTP 서버, role: server, zone: pa-lab, realization: docker, type: RealEndpoint, function: HTTP 서버 컨테이너}
+  - {id: pa-sw1, label: 스위치1, role: switch, zone: pa-lab, type: DtSwitch}
+  - {id: pa-r1, label: 라우터, role: router, zone: pa-lab, type: DtRouter,
+     spof_accepted: "파일럿 A는 단일 경로를 일부러 쓴다. 우회 경로가 없어야 판정이 된다(02 §1)"}
+  - {id: pa-sw2, label: 스위치2, role: switch, zone: pa-lab, type: DtSwitch}
+
+links:
+  - {id: A1, a: pa-client.eth0, b: pa-sw1.p0, channel: Eth1G, length_m: 30, length_source: assumed}
+  - {id: A2, a: pa-sw1.p1, b: pa-r1.eth0, channel: Eth1G, length_m: 100, length_source: assumed}
+  - {id: A3, a: pa-r1.eth1, b: pa-sw2.p1, channel: Eth100M, length_m: 100000, length_source: assumed, note: 병목·전파 지연을 일부러 둔다(우회 판별)}
+  - {id: A4, a: pa-sw2.p0, b: pa-server.eth0, channel: Eth1G, length_m: 30, length_source: assumed}

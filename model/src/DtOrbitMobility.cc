@@ -1,0 +1,182 @@
+#include "DtOrbitMobility.h"
+
+#include <chrono>
+#include <cstdio>
+#include <ctime>
+#include <fstream>
+#include <iostream>
+#include <regex>
+#include <sstream>
+
+#include "DisplayColors.h"
+
+namespace dtwin {
+
+using namespace omnetpp;
+using inet::math::deg2rad;
+
+Define_Module(DtOrbitMobility);
+
+static double wallNow()
+{
+    using namespace std::chrono;
+    return duration<double>(system_clock::now().time_since_epoch()).count();
+}
+
+static std::string isoUtc(double unixSeconds)
+{
+    std::time_t t = (std::time_t)unixSeconds;
+    std::tm tm{};
+    gmtime_r(&t, &tm);
+    char buf[32];
+    std::strftime(buf, sizeof(buf), "%Y-%m-%dT%H:%M:%SZ", &tm);
+    return buf;
+}
+
+static void warnScenarioFile(const std::string& path, const char *problem)
+{
+    std::cerr << "DtOrbitMobility: 경고: scenarioFile " << problem << ": " << path << " (컨테이너는 옛 epoch를 쓴다)" << std::endl;
+}
+
+DtOrbitMobility::~DtOrbitMobility()
+{
+    cancelAndDelete(runStartMsg);
+}
+
+void DtOrbitMobility::initialize(int stage)
+{
+    if (stage == inet::INITSTAGE_LOCAL) {
+        elements.altitude = par("altitude").doubleValue();
+        elements.inclination = deg2rad(par("inclination").doubleValue());
+        elements.raan = deg2rad(par("raan").doubleValue());
+        elements.argLatitude0 = deg2rad(par("argLatitude0").doubleValue());
+        site.latitude = deg2rad(par("siteLatitude").doubleValue());
+        site.longitude = deg2rad(par("siteLongitude").doubleValue());
+        useWallClock = par("useWallClock");
+        epoch = par("epoch");
+        timeOffset = par("timeOffset");
+        horizonMask = par("horizonMask");
+        runStartTime = par("runStartTime").doubleValue();
+        scenarioFile = par("scenarioFile").stdstringValue();
+        if (waitsForRunStart())
+            epoch = wallNow() - runStartTime;   // 실행 전 표시용. 실행을 시작하면 startClock()이 다시 정한다
+        else if (useWallClock && epoch <= 0)
+            epoch = wallNow();
+        elevationSignal = registerSignal("satElevation");
+        azimuthSignal = registerSignal("satAzimuth");
+        rangeSignal = registerSignal("satRange");
+    }
+    inet::MovingMobilityBase::initialize(stage);  // INITSTAGE_SINGLE_MOBILITY에서 setInitialPosition을 부른다
+    if (stage == inet::INITSTAGE_LAST && waitsForRunStart()) {
+        runStartMsg = new cMessage("runStart");
+        scheduleAt(simTime(), runStartMsg);   // Qtenv는 ▶/▶▶를 누르기 전에는 이벤트를 처리하지 않는다
+    }
+}
+
+void DtOrbitMobility::handleSelfMessage(cMessage *msg)
+{
+    if (msg == runStartMsg) {
+        delete runStartMsg;
+        runStartMsg = nullptr;
+        startClock();
+    }
+    else {
+        inet::MovingMobilityBase::handleSelfMessage(msg);
+    }
+}
+
+void DtOrbitMobility::startClock()
+{
+    epoch = wallNow() - runStartTime;
+    move();
+    emitMobilityStateChangedSignal();
+    std::cout << "DtOrbitMobility: 실행 시작 — 궤도 시각 " << runStartTime << " s부터(epoch " << isoUtc(epoch) << ")"
+              << std::endl;
+    if (!scenarioFile.empty())
+        writeScenarioEpoch();
+}
+
+void DtOrbitMobility::writeScenarioEpoch() const
+{
+    // 나머지 내용(지상국·궤도)은 그대로 두고 epoch와 epoch_utc만 바꾼다. 임시 파일에 쓰고 이름을 바꿔,
+    // 컨테이너가 읽는 도중에 반쯤 쓴 파일을 보지 않게 한다(space_scenario.py runtime과 같은 방식)
+    // 이 파일은 컨테이너용이다. 못 읽거나 못 쓰면 경고만 하고 시뮬레이션은 계속한다
+    std::ifstream in(scenarioFile);
+    if (!in) {
+        warnScenarioFile(scenarioFile, "을 읽을 수 없다");
+        return;
+    }
+    std::stringstream ss;
+    ss << in.rdbuf();
+    std::string text = ss.str();
+
+    static const std::regex epochRe("\"epoch\"\\s*:\\s*[-+0-9.eE]+");
+    static const std::regex epochUtcRe("\"epoch_utc\"\\s*:\\s*\"[^\"]*\"");
+    if (!std::regex_search(text, epochRe)) {
+        warnScenarioFile(scenarioFile, "에 \"epoch\"가 없다");
+        return;
+    }
+    char epochText[64];
+    std::snprintf(epochText, sizeof(epochText), "%.7f", epoch);
+    text = std::regex_replace(text, epochRe, std::string("\"epoch\": ") + epochText);
+    text = std::regex_replace(text, epochUtcRe, "\"epoch_utc\": \"" + isoUtc(epoch) + "\"");
+
+    std::string tmpFile = scenarioFile + ".tmp";
+    {
+        std::ofstream out(tmpFile, std::ios::trunc);
+        out << text;
+        if (!out) {
+            warnScenarioFile(scenarioFile, "임시 파일을 쓸 수 없다");
+            return;
+        }
+    }
+    if (std::rename(tmpFile.c_str(), scenarioFile.c_str()) != 0)
+        warnScenarioFile(scenarioFile, "을 바꿀 수 없다");
+}
+
+double DtOrbitMobility::scenarioTime() const
+{
+    if (useWallClock)
+        return wallNow() - epoch;
+    return simTime().dbl() + timeOffset;
+}
+
+void DtOrbitMobility::setInitialPosition()
+{
+    auto p = orbit::enuAt(elements, site, scenarioTime());
+    lastPosition = inet::Coord(p.e, p.n, p.u);
+}
+
+void DtOrbitMobility::move()
+{
+    double t = scenarioTime();
+    auto p = orbit::enuAt(elements, site, t);
+    auto q = orbit::enuAt(elements, site, t + 1);   // 1초 뒤 위치와의 차로 속도를 낸다
+    lastPosition = inet::Coord(p.e, p.n, p.u);
+    lastVelocity = inet::Coord(q.e - p.e, q.n - p.n, q.u - p.u);
+    lastUpdate = simTime();
+    nextChange = -1;
+    emit(elevationSignal, orbit::elevationDeg(p));
+    emit(azimuthSignal, orbit::azimuthDeg(p));
+    emit(rangeSignal, orbit::range(p));
+}
+
+void DtOrbitMobility::refreshDisplay() const
+{
+    inet::MovingMobilityBase::refreshDisplay();
+    orbit::Enu p{lastPosition.x, lastPosition.y, lastPosition.z};
+    double elevation = orbit::elevationDeg(p);
+    bool visible = elevation >= horizonMask;
+    char text[160];
+    if (runStartMsg != nullptr)   // 아직 실행을 시작하지 않았다
+        std::snprintf(text, sizeof(text), "궤도 시계 대기 중\n실행하면 %.0f s부터 돈다", runStartTime);
+    else
+        std::snprintf(text, sizeof(text), "앙각 %.1f° · 방위 %.0f°\n거리 %.0f km · %s", elevation, orbit::azimuthDeg(p),
+                      orbit::range(p) / 1000, visible ? "지상국에서 보임" : "지평선 아래");
+    auto& ds = getParentModule()->getDisplayString();
+    ds.setTagArg("t", 0, text);
+    ds.setTagArg("t", 1, "r");
+    ds.setTagArg("t", 2, visible ? COLOR_OK : COLOR_INACTIVE);
+}
+
+} // namespace dtwin

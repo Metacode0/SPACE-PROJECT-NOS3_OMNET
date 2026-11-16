@@ -251,7 +251,7 @@ cFS의 무선 텔레메트리 출력은 켤 때마다 꺼진 채로 시작한다
 - 지상국에 닿은 프레임 가운데 약 1.5%는 둘째 IP 조각을 우주 링크에서 잃었다. 나머지 차이는 CryptoLib에서 생긴다.
 - 고도가 낮은 패스일수록 비트 오류로 잃는 프레임(마스터 채널 수 건너뜀)이 많다.
 - **패킷 상세:** TM 프레임 안의 cFS 텔레메트리 필드까지 푼다. 예를 들어 `NOVATEL_OEM615_DATA_TLM`에는 42가 계산한 GPS 위치(ECEF·위경도·고도)가 들어 있다(화면: [console_packet_nos3.png](images/console_packet_nos3.png)).
-- **NOS3 창:** 42 3D 창(Cam·Map)과 COSMOS가 WSLg 화면에 뜬다. 42 지도에서 위성이 고흥 지상국(Goheung GS) 위를 지나는 때가 Qtenv 패스와 같다.
+- **NOS3 창:** 42 3D 창(Cam·Map, 화면: [nos3_42_cam.png](images/nos3_42_cam.png), [nos3_42_map.png](images/nos3_42_map.png))과 COSMOS가 WSLg 화면에 뜬다. 42 지도에서 위성이 고흥 지상국(Goheung GS) 위를 지나는 때가 Qtenv 패스와 같다.
 
 ## 실험 11. Wireshark로 실시간 보기
 

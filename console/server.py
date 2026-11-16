@@ -347,7 +347,7 @@ class PacketHub:
         self.model, self.results, self.drops_glob = model, results, drops_glob
         self.link = link                  # NOS3 연계 구간 집계(console.yaml에 nos3:가 있을 때)
         self.traffic = NodeTraffic()
-        self.latest_t = 0.0               # 지금까지 본 가장 늦은 pcap 시각(= 시뮬레이션 시각)
+        self.site_t: dict[str, float] = {}   # 관측점마다 지금 실행 pcap에서 읽은 마지막 시각
         self.last_record_wall = 0.0       # 마지막으로 pcap 기록을 읽은 벽시계
         self.ring: collections.deque = collections.deque(maxlen=RING_SIZE)
         self.raw: dict[int, bytes] = {}
@@ -357,6 +357,17 @@ class PacketHub:
         self.next_id = 1
         self.clients: set = set()
         self.run_dir: Path | None = None
+
+    @property
+    def latest_t(self) -> float:
+        """지금 실행에서 본 가장 늦은 pcap 시각(= 시뮬레이션 시각)."""
+        return max(self.site_t.values(), default=0.0)
+
+    def new_run(self) -> None:
+        """새 실행이 시작되면 실행별 집계(NOS3 구간, 노드 트래픽)를 비운다."""
+        self.traffic = NodeTraffic()
+        if self.link:
+            self.link = nos3_link.LinkMonitor(self.link.spec)
 
     def latest(self) -> Path | None:
         f = self.results / "LATEST"
@@ -373,8 +384,12 @@ class PacketHub:
                 if fh:
                     fh.close()
                 fh, current = None, path
+                self.site_t[site] = 0.0
                 if run != self.run_dir:
+                    first_run = self.run_dir is None
                     self.run_dir = run
+                    if not first_run:
+                        self.new_run()
                     await self.broadcast({"type": "run", "run": run.name if run else None})
             if fh is None and current and current.exists() and current.stat().st_size >= PCAP_HEADER_LEN:
                 fh = current.open("rb")
@@ -390,6 +405,7 @@ class PacketHub:
                 continue
             t, data = record
             off += PCAP_RECORD_HEADER_LEN + len(data)
+            self.site_t[site] = max(self.site_t.get(site, 0.0), t)
             await self.add(site, t, data)
             caught_up += 1
             if caught_up % CATCH_UP_YIELD == 0:   # 큰 pcap을 따라잡는 동안에도 웹 요청에 답한다
@@ -407,7 +423,6 @@ class PacketHub:
             self.link.observe((flow or "").rstrip("↩"), site, d["nos3"], t)
 
     async def add(self, site: str, t: float, data: bytes) -> None:
-        self.latest_t = max(self.latest_t, t)
         self.last_record_wall = time.time()
         d = dissect.dissect(data, detail=False)   # 목록용: 텔레메트리 필드는 상세를 열 때 푼다
         if d["proto"] == "other" and "src" not in d:

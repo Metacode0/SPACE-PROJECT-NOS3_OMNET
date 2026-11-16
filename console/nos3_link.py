@@ -533,6 +533,7 @@ class LinkMonitor:
     """
 
     def __init__(self, spec: dict):
+        self.spec = spec
         self.up = [_Hop(s) for s in spec.get("up", [])]
         self.down = [_Hop(s) for s in spec.get("down", [])]
         self.now = 0.0

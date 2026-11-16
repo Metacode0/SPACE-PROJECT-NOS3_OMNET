@@ -7,16 +7,18 @@
 
 ![Qtenv에서 본 OT/ICS 구조 55노드. 노드 위 글자는 실시간 허용·차단 수, 지상국 안테나 지향각, 위성 앙각](docs/images/qtenv_live_ot.png)
 
-<sub>Qtenv 실시간 화면(55노드). 녹색 점은 실제 Docker 컨테이너, 보라 화살표는 OT·우주 트래픽, 방화벽 위 글자는 허용·차단 수, 지상국 글자는 안테나 지향각과 위성 앙각이다.</sub>
+<sub>Qtenv 실시간 화면(55노드, 위성 패스 중). 녹색 점은 실제 Docker 컨테이너, 보라 화살표는 OT·우주 트래픽, 방화벽 위 글자는 허용·차단 수, 지상국 글자는 안테나 지향각과 위성 앙각이다.</sub>
 
 ## 한눈에 보기
 
 | | |
 | --- | --- |
-| ![웹 콘솔 NOS3 연계 탭](docs/images/console_nos3.png) | ![NOS3 텔레메트리 패킷 상세](docs/images/console_packet_nos3.png) |
-| **NOS3 연계 탭.** 명령이 위성까지, 텔레메트리가 COSMOS까지 오는 길을 관측점마다 센다. 왼쪽 레일 굵기가 지난 비율이라 어디서 잃는지 보인다 | **패킷 상세.** TM 전송 프레임, SDLS 보안 머리, cFS 텔레메트리 필드(42가 계산한 GPS 위치·속도)까지 푼다 |
-| ![SQL 질의 해석](docs/images/console_packet_sql.png) | ![컨테이너별 트래픽](docs/images/console_node_traffic.png) |
-| **업무 DB.** 개발 서버 → 개발 DB의 실제 SQL이 시뮬레이션 망을 지나는 모습 | **컨테이너 트래픽.** 종류별 보낸·받은 수, 주고받은 상대, 관련 정책 흐름 |
+| ![웹 콘솔 NOS3 탭](docs/images/console_nos3.png) | ![흐름 판정](docs/images/console_flows.png) |
+| **NOS3.** 명령이 위성까지, 텔레메트리가 COSMOS까지 오는 길을 관측점마다 센다. 왼쪽 레일 굵기가 지난 비율이다. 이 패스에서 지상국은 TM 프레임의 98%를 받았지만 COSMOS까지는 18%만 갔다 | **흐름.** 정책 흐름 39개를 콘솔에서 판정한다(39/39). 위에 시뮬레이션 시계와 위성 패스 띠가 있다 |
+| ![NOS3 텔레메트리 패킷 상세](docs/images/console_packet_nos3.png) | ![SQL 질의 해석](docs/images/console_packet_sql.png) |
+| **패킷 상세.** TM 전송 프레임, SDLS 보안 머리, cFS 텔레메트리 필드(42가 계산한 GPS 위치·속도)까지 푼다 | **업무 DB.** 개발 서버 → 개발 DB의 실제 SQL이 시뮬레이션 망을 지나는 모습 |
+| ![컨테이너 셸과 빠른 명령](docs/images/console_shell.png) | ![컨테이너별 트래픽](docs/images/console_node_traffic.png) |
+| **셸.** 컨테이너 안의 실제 셸. 빠른 명령(정책 흐름, 장비 명령)을 누르면 셸에 들어간다 | **컨테이너.** 상태와 보낸·받은 수, 종류별 트래픽, 주고받은 상대, 관련 정책 흐름 |
 | ![NOS3 42 지도](docs/images/nos3_42_map.png) | ![COSMOS 명령·텔레메트리 서버](docs/images/nos3_cosmos.png) |
 | **NOS3 42.** 시뮬레이션과 같은 궤도를 도는 위성과 고흥 지상국(Goheung GS) | **COSMOS.** RADIO 인터페이스(우주 링크)로 받은 바이트 |
 
@@ -29,7 +31,7 @@
 - **OT/ICS 구조.** Purdue 수준(L0–L4)과 IEC 62443 구역·관로, DMZ, 상태 기반 방화벽 7대(ACL·연결 추적·IP 조각 추적·차단 로그), L1 RSTP 링 2개.
 - **우주 구간.** 550 km 태양동기궤도 위성, 지상국 조향 안테나, 지구 가림, 열잡음, S밴드 링크. 위성이 지평선 위에 있을 때만 링크가 열린다.
 - **NASA NOS3 연계.** COSMOS → CryptoLib(SDLS) → S밴드 → radio-sim → cFS로 명령이 가고 텔레메트리가 돌아온다. 42(궤도 동역학)의 시각·궤도를 시뮬레이션 궤도에 맞춘다(시각 차 약 0.01 s, 위치 차 약 1 km).
-- **웹 통제 콘솔.** 패킷 계층별 해석(HTTP, PostgreSQL, CCSDS, Modbus, ACU, NOS3 프레임), 방화벽 차단 이벤트, 흐름 실행, 컨테이너 셸, Wireshark 실시간 스트림, 위성 패스 띠, NOS3 연계 구간 집계.
+- **웹 통제 콘솔.** 시뮬레이션 시계(실행 중·멈춤·시간 한도), 패킷 계층별 해석(HTTP, PostgreSQL, CCSDS, Modbus, ACU, NOS3 프레임), 방화벽 차단 이벤트, 흐름 판정(실패 이유 포함), 컨테이너 셸과 빠른 명령, Wireshark 실시간 스트림, 위성 패스 띠, NOS3 연계 구간 집계.
 
 ## 구성
 

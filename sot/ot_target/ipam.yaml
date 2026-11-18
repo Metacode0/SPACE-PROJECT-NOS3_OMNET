@@ -53,6 +53,7 @@ interfaces:
   - {if: dj-fw.eth3, addr: 10.10.41.1/24}
   - {if: dj-fw.eth4, addr: 10.10.42.1/24}
   - {if: workload-driver.eth0, addr: 10.10.40.10/24}
+  - {if: atk-it.eth0, addr: 10.10.40.11/24}   # 공격자(보안 시험용)
   - {if: dev-api.eth0, addr: 10.10.41.10/24}
   - {if: dev-objects.eth0, addr: 10.10.42.10/24}
   - {if: dev-db.eth0, addr: 10.10.42.20/24}
@@ -103,6 +104,7 @@ interfaces:
 # L3 앱 세그먼트 단말은 L2 감시망으로만 제어 방화벽(.2)을 거친다. L1로 가는 경로는 일부러 두지 않는다(G11).
 endpoints:
   - {node: workload-driver, gateway: 10.10.40.1}
+  - {node: atk-it, gateway: 10.10.40.1}   # 공격자(보안 시험용)
   - {node: dev-api, gateway: 10.10.41.1}
   - {node: dev-objects, gateway: 10.10.42.1}
   - {node: dev-db, gateway: 10.10.42.1}

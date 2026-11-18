@@ -76,3 +76,23 @@ def test_space_radio_link_generates_wireless_not_cable(tmp_path):
     assert '*.jn_gs_rf.acl.zones = "eth0=jn-ctl wlan0=jn-space"' in ini
     assert "jn-ctl jn-space 10.30.10.10/32 10.30.1.10/32 udp 8010" in ini
     assert '*.jn_gs_rf.mount.targetMobilityModule = "^.^.jn_sat_rf.orbit"' in ini
+
+
+def test_ot_target_qtenv_shows_plain_explanations(tmp_path):
+    """Qtenv 노드 툴팁(tt)·구역 라벨·범례가 웹 콘솔과 같은 쉬운 설명(explain.yaml)을 쓴다."""
+    assert gen(tmp_path, "ot_target", "LiveOt").returncode == 0
+    ned = (tmp_path / "LiveOt.ned").read_text()
+    subs = re.findall(r'^\s+(\w+): \w+ \{ parameters: @display\("([^"]*)"\);', ned, re.M)
+    assert subs and all("tt=" in d for _, d in subs)                       # 모든 장비에 풀이
+    fds = dict(subs)["jn_fds"]
+    assert "tt=궤도 계산실(FDS) — 위성이 지금 어디 있는지" in fds
+    tt = re.search(r"tt=([^;]*)", fds).group(1)
+    assert "," not in tt                                                  # 쉼표는 display string 인자 구분이다
+    assert "L3.5 DMZ — 바깥은 여기까지만 들어온다" in ned                   # 구역 라벨 뒤 쉬운 풀이
+    assert "읽는 법: 장비에 마우스를 올리면" in ned                          # 쉬운 범례
+
+
+def test_display_text_removes_display_string_separators():
+    sys.path.insert(0, str(REPO / "tools" / "gen"))
+    import sot_to_omnet
+    assert sot_to_omnet.display_text('a, b;c=d"e\\f\ng') == "a · b.c＝d'e/f g"

@@ -1,76 +1,136 @@
 <!doctype html>
-<html lang="ko">
+<html lang="ko" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>디지털 트윈 통제 콘솔</title>
 <link rel="stylesheet" href="/static/vendor/xterm.css">
+<link rel="preload" href="/static/vendor/pretendard/PretendardVariable.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/static/app.css">
 </head>
 <body class="panel-mode">
-<header class="top">
+<!-- 임무 상태 줄: 무엇이 돌고 있는가(시뮬레이션), 위성과 언제 닿는가(교신), 무엇을 할 수 있는가(동작) -->
+<header class="bar">
   <div class="brand">
-    <h1 class="brand-title" id="title">디지털 트윈 통제 콘솔</h1>
-    <span class="run" id="run" title="결과 폴더(live_ot/results)">실행 없음</span>
-  </div>
-  <div class="actions">
-    <button id="btn-topo" title="브라우저에 토폴로지를 펼친다(기본은 Qtenv 창)">토폴로지</button>
-    <button id="btn-all" class="primary">흐름 전체 판정</button>
-    <button id="btn-loop">연속 트래픽 시작</button>
+    <svg class="mark" viewBox="0 0 28 28" aria-hidden="true">
+      <ellipse cx="14" cy="14" rx="12" ry="5.2" transform="rotate(-28 14 14)" fill="none" stroke="currentColor" stroke-width="1.4"/>
+      <circle cx="14" cy="14" r="4.2" fill="currentColor"/>
+      <circle cx="23.6" cy="8.4" r="2" class="mark-sat"/>
+    </svg>
+    <div class="brand-text">
+      <h1 class="brand-title" id="title">디지털 트윈 통제 콘솔</h1>
+      <span class="run" id="run" title="결과 폴더(live_ot/results)">실행 없음</span>
+    </div>
   </div>
   <!-- 시뮬레이션 시계: 프로세스가 살아 있어도 시간 한도에 닿거나 멈추면 그렇게 보인다 -->
   <div class="simclock" id="simclock" aria-live="polite">
-    <span class="sim-state" id="sim-state">시뮬레이션 상태 확인 중</span>
-    <span class="sim-time" id="sim-time"></span>
-    <span class="sim-bar" id="sim-bar" aria-hidden="true"><i></i></span>
-    <span class="sim-hint" id="sim-hint"></span>
+    <div class="sim-line">
+      <span class="sim-state" id="sim-state">시뮬레이션 상태 확인 중</span>
+      <span class="sim-ctl">
+        <button id="btn-qtenv" class="small" hidden>Qtenv로 시작</button>
+        <button id="btn-sim-start" class="small" hidden>화면 없이 시작</button>
+        <button id="btn-sim-stop" class="small danger" hidden>정지</button>
+      </span>
+    </div>
+    <div class="sim-line">
+      <span class="sim-time" id="sim-time"></span>
+      <span class="sim-bar" id="sim-bar" aria-hidden="true"><i></i></span>
+      <span class="sim-hint" id="sim-hint"></span>
+    </div>
   </div>
-  <ul class="chips" aria-label="상태">
-    <li class="chip" id="chip-cont">컨테이너 –</li>
-    <li class="chip" id="chip-wire">INET 연결 –</li>
-    <li class="chip" id="chip-pkts">패킷 0</li>
-    <li class="chip" id="chip-drops">방화벽 차단 0</li>
-    <li class="chip" id="chip-loop">연속 트래픽 꺼짐</li>
-  </ul>
+  <!-- 위성 교신: 패스 중이면 지기까지, 아니면 다음 패스까지. 우주 구간이 있는 실행 폴더에서만 보인다 -->
+  <div class="contact hidden" id="contact">
+    <span class="contact-label" id="contact-label">위성 교신</span>
+    <span class="contact-time" id="contact-time">–</span>
+  </div>
+  <div class="actions">
+    <button id="btn-help" class="quiet" title="화면에 나오는 말을 쉬운 말로 풀어 본다(단축키 ?)">용어</button>
+    <button id="btn-theme" class="quiet" title="밝은 화면과 어두운 화면을 바꾼다">밝게</button>
+    <button id="btn-topo" class="quiet" aria-pressed="false" title="네트워크 그래프를 켜고 끈다(단축키 g). 좁은 창에서는 끄고 Qtenv 옆 패널로 쓴다">그래프</button>
+    <button id="btn-loop">연속 트래픽 시작</button>
+    <button id="btn-all" class="primary">흐름 전체 판정</button>
+  </div>
 </header>
 
-<!-- 우주 구간: 지상국에서 본 위성 앙각과 패스, NOS3 동기 상태. 시나리오가 있는 실행 폴더에서만 보인다 -->
-<section class="pass hidden" id="pass" aria-label="우주 구간">
-  <div class="pass-read" aria-live="polite">
-    <div class="pass-state" id="pass-state">위성 위치 계산 중</div>
-    <div class="pass-big" id="pass-big">–</div>
-    <div class="pass-geo" id="pass-geo"></div>
+<!-- 상태 요약: 고리는 전체 대비 비율, 색은 상태(초록 정상, 노랑 주의, 빨강 위험, 회색 꺼짐) -->
+<section class="kpis" aria-label="상태 요약">
+  <div class="kpi" id="kpi-cont">
+    <svg class="ring" viewBox="0 0 36 36" aria-hidden="true"><circle class="ring-bg" cx="18" cy="18" r="15"/><circle class="ring-fg" cx="18" cy="18" r="15" pathLength="100"/></svg>
+    <div class="kpi-text"><b class="kpi-val">–</b><span class="kpi-label">컨테이너 실행</span></div>
   </div>
-  <svg class="pass-track" id="pass-track" role="img" aria-label="지상국에서 본 위성 앙각"></svg>
-  <dl class="pass-nos3" id="pass-nos3"></dl>
+  <div class="kpi" id="kpi-wire">
+    <svg class="ring" viewBox="0 0 36 36" aria-hidden="true"><circle class="ring-bg" cx="18" cy="18" r="15"/><circle class="ring-fg" cx="18" cy="18" r="15" pathLength="100"/></svg>
+    <div class="kpi-text"><b class="kpi-val">–</b><span class="kpi-label">INET 연결</span></div>
+  </div>
+  <div class="kpi" id="kpi-pkts" title="최근 60초 동안 초마다 들어온 패킷 수">
+    <svg id="spark" class="spark" viewBox="0 0 60 24" preserveAspectRatio="none" aria-hidden="true"></svg>
+    <div class="kpi-text"><b class="kpi-val" id="rate">0/s</b><span class="kpi-label" id="pkts-total">패킷 0</span></div>
+  </div>
+  <button class="kpi" id="kpi-drops" title="차단된 패킷만 보기">
+    <span class="lamp" aria-hidden="true"></span>
+    <div class="kpi-text"><b class="kpi-val">0</b><span class="kpi-label">방화벽 차단</span></div>
+  </button>
+  <!-- 흐름 판정: 평가 결과를 어느 탭에서나 본다. 누르면 흐름 탭 -->
+  <button class="kpi grow" id="verdict" title="흐름 탭 열기">
+    <div class="kpi-text">
+      <b class="kpi-val" id="verdict-text">판정 전</b>
+      <span class="verdict-bar" aria-hidden="true"><i class="PASS"></i><i class="FAIL"></i><i class="SKIP"></i></span>
+      <span class="kpi-label" id="verdict-sub">정책 흐름 판정</span>
+    </div>
+  </button>
+  <div class="kpi" id="kpi-loop">
+    <span class="lamp" aria-hidden="true"></span>
+    <div class="kpi-text"><b class="kpi-val">꺼짐</b><span class="kpi-label">연속 트래픽</span></div>
+  </div>
+  <div class="kpi hidden" id="kpi-nos3" title="NOS3 시각 차: NOS3 시각 − 벽시계. 42 궤도: 지금 시나리오 epoch에 맞춰 42를 띄웠는지. 따라가기: nos3.sh follow">
+    <span class="lamp" aria-hidden="true"></span>
+    <div class="kpi-text"><b class="kpi-val">–</b><span class="kpi-label">NOS3 시각 차</span></div>
+  </div>
 </section>
 
 <main class="layout">
-  <section class="topo-wrap">
-    <div class="pane-head">
-      <span>토폴로지</span>
-      <span class="legend">
-        <i class="lg http"></i>HTTP
-        <i class="lg pg"></i>PostgreSQL
-        <i class="lg ot"></i>OT 장비
-        <i class="lg nos3"></i>NOS3
-        <i class="lg other"></i>그 밖
-        <i class="lg docker"></i>실제 컨테이너
-      </span>
-    </div>
-    <svg id="topo" class="topo" preserveAspectRatio="xMidYMid meet"></svg>
-    <div id="node-card" class="node-card hidden"></div>
-  </section>
+  <div class="stage">
+    <section class="card topo-wrap" aria-label="네트워크 그래프">
+      <div class="pane-head">
+        <span class="pane-title">네트워크</span>
+        <span class="legend">
+          <i class="lg http"></i>HTTP
+          <i class="lg pg"></i>PostgreSQL
+          <i class="lg ot"></i>OT 장비
+          <i class="lg nos3"></i>NOS3
+          <i class="lg other"></i>그 밖
+          <i class="lg docker"></i>실제 컨테이너
+          <i class="lg drops">3</i>방화벽 차단 수
+        </span>
+      </div>
+      <div id="graph"></div>
+      <!-- 사건: 방화벽 차단·시뮬레이션 상태·위성 교신·흐름 실패·운용자 명령. 관제 화면의 알람 목록 -->
+      <aside class="evlog" id="evlog" aria-label="사건">
+        <button class="ev-head" id="ev-toggle" aria-expanded="true"><b>사건</b><span id="ev-count">0</span></button>
+        <ol id="ev-list"></ol>
+      </aside>
+    </section>
+    <!-- 우주 구간: 지상국에서 본 위성 앙각과 패스. 그래프의 지상국 안테나–위성 링크와 같은 것을 시간으로 본다 -->
+    <section class="card pass hidden" id="pass" aria-label="우주 구간">
+      <div class="pass-read" aria-live="polite">
+        <div class="pass-title">고흥 지상국에서 본 위성 높이(앙각) <span id="pass-view"></span></div>
+        <div class="pass-state" id="pass-state">위성 위치 계산 중</div>
+        <div class="pass-geo" id="pass-geo"></div>
+      </div>
+      <svg class="pass-track" id="pass-track" role="img" aria-label="지상국에서 본 위성 앙각"></svg>
+    </section>
+  </div>
 
-  <section class="side">
+  <section class="card side">
     <nav class="tabs" id="tabs">
       <button data-tab="packets" class="active" title="단축키 1">패킷</button>
       <button data-tab="flows" title="단축키 2">흐름</button>
-      <button data-tab="nodes" title="단축키 3">컨테이너</button>
-      <button data-tab="nos3" id="tab-btn-nos3" class="hidden" title="단축키 4">NOS3</button>
-      <button data-tab="shells" title="단축키 5">셸</button>
-      <button data-tab="wireshark" title="단축키 6">Wireshark</button>
-      <button data-tab="status" title="단축키 7">실행</button>
+      <button data-tab="nodes" title="단축키 3">노드</button>
+      <button data-tab="sat" id="tab-btn-sat" class="hidden" title="단축키 4">위성</button>
+      <button data-tab="nos3" id="tab-btn-nos3" class="hidden" title="단축키 5">NOS3</button>
+      <button data-tab="data" title="단축키 6">데이터</button>
+      <button data-tab="shells" title="단축키 7">셸</button>
+      <button data-tab="capture" title="단축키 8">캡처</button>
     </nav>
 
     <div class="tab active" id="tab-packets">
@@ -100,7 +160,10 @@
         </div>
       </div>
       <p class="flow-warn hidden" id="flow-warn"></p>
+      <div class="fw-drops hidden" id="fw-drops"></div>
       <div class="kinds" id="flow-cats" role="group" aria-label="흐름 분류"></div>
+      <details class="principles" id="flow-principles"><summary>차단 흐름이 지키는 원칙 5가지(공급망 보안)</summary><ol id="principle-list"></ol>
+        <p class="muted small">망이 막지 못하는 것: 같은 구역 안의 위조(예: 공격자 PC → 개발 파일 보관소)는 방화벽을 지나지 않는다. 이것은 파일 지문(SHA-256)·서명 검증이 막는다([데이터] 탭의 지문 열). 근거: docs/design/reviews/2026-11-18-architecture-assessment.md</p></details>
       <table class="flow-table">
         <thead><tr><th>흐름</th><th>출발 → 도착</th><th>포트</th><th>기대</th><th>결과</th><th></th></tr></thead>
         <tbody id="flow-body"></tbody>
@@ -115,30 +178,48 @@
       </table>
     </div>
 
-    <!-- NOS3 연계: COSMOS ↔ CryptoLib ↔ S밴드 ↔ cFS 구간을 관측점(pcap)마다 세어, 어디서 잃는지 보인다 -->
+    <!-- 위성: 지금 위치(하늘 지도·세계 지도·문장)와 위성이 보낸 상태값 -->
+    <div class="tab" id="tab-sat">
+      <div class="sat-body">
+        <div id="sat-now"></div>
+        <div class="sat-maps">
+          <figure class="sat-fig wide" id="sat-map"></figure>
+          <figure class="sat-fig sky-fig" id="sat-sky"></figure>
+        </div>
+        <h3>위성이 보낸 상태값 <span id="sat-status-view"></span></h3>
+        <p class="muted small">NOS3 위성(cFS)이 텔레메트리로 마지막에 보낸 값이다. 지상국이 받은 때 기준이며, 각 줄 오른쪽이 받은 지 지난 시뮬레이션 시간이다.</p>
+        <div class="stat-cards" id="sat-status"></div>
+      </div>
+    </div>
+
+    <!-- NOS3 연계: 관제 프로그램(COSMOS) → 암호기(CryptoLib) → 지상국 → 전파 → 위성(cFS)을 단계마다 센다 -->
     <div class="tab" id="tab-nos3">
+      <div class="n3-kpis" id="nos3-kpis"></div>
       <div class="nos3-head">
-        <dl class="nos3-sync" id="nos3-sync"></dl>
         <div class="nos3-actions" id="nos3-actions"></div>
       </div>
       <div class="nos3-output hidden" id="nos3-output" aria-live="polite"></div>
-      <section class="trace-wrap">
-        <h3>명령이 위성까지 가는 길</h3>
-        <ol class="trace" id="trace-up"></ol>
-        <h3>텔레메트리가 COSMOS까지 오는 길</h3>
-        <ol class="trace" id="trace-down"></ol>
-        <ul class="trace-notes muted" id="trace-notes"></ul>
+      <section class="pipe-wrap">
+        <div class="chain-head"><h3>상향: 운용자 명령 → 위성</h3>
+          <span class="chain-cols" aria-hidden="true"><span>누적</span><span>초당</span><span>앞 구간</span><span>손실</span><span>마지막</span></span></div>
+        <ol class="chain" id="trace-up"></ol>
+        <div class="chain-head"><h3>하향: 위성 상태값(TM) → COSMOS</h3>
+          <span class="chain-cols" aria-hidden="true"><span>누적</span><span>초당</span><span>앞 구간</span><span>손실</span><span>마지막</span></span></div>
+        <ol class="chain" id="trace-down"></ol>
       </section>
-      <h3>보낸 명령</h3>
+      <h3>명령별 진행</h3>
       <table class="status-table nos3-table">
-        <thead><tr><th>시각(s)</th><th>명령</th><th>인자</th><th>위성</th></tr></thead>
+        <thead><tr><th>시각(시뮬레이션)</th><th>명령</th><th>경로</th><th>단계</th><th class="num">관제실→위성 지연</th></tr></thead>
         <tbody id="nos3-cmds"></tbody>
       </table>
-      <h3>COSMOS가 받은 텔레메트리</h3>
-      <table class="status-table nos3-table">
-        <thead><tr><th>패킷</th><th>MID</th><th>받은 수</th><th>끊김</th><th>마지막</th></tr></thead>
-        <tbody id="nos3-tlm"></tbody>
-      </table>
+      <h3>위성 상태값(텔레메트리) 종류</h3>
+      <div id="nos3-tlm"></div>
+      <p class="muted small" id="nos3-sync"></p>
+    </div>
+
+    <!-- 데이터: 세 사이트의 업무 장부(DB). 읽기만 한다 -->
+    <div class="tab" id="tab-data">
+      <div id="data-body"></div>
     </div>
 
     <div class="tab" id="tab-shells">
@@ -151,37 +232,35 @@
       <div class="shell-area" id="shell-area"><p class="muted pad">컨테이너를 고르고 셸을 연다. 셸에서 보낸 트래픽도 시뮬레이션 망과 방화벽을 지난다.</p></div>
     </div>
 
-    <div class="tab" id="tab-wireshark">
+    <div class="tab" id="tab-capture">
       <table class="status-table ws-table">
         <thead><tr><th>관측점</th><th class="num">크기</th><th>pcap</th><th>실시간(PowerShell)</th></tr></thead>
         <tbody id="ws-body"></tbody>
       </table>
-      <ul class="ws-notes">
-        <li>Modbus/TCP(502)는 Wireshark가 바로 해석한다. CCSDS·ACU·NOS3 해석은 패킷 탭 상세에서 본다.</li>
-        <li>443은 TLS 없는 HTTP다. 분석 → Decode As…에서 HTTP로 바꾸거나 <a href="/static/wireshark/decode_as_entries" download>decode_as_entries</a>를 설정 프로필 폴더에 넣는다.</li>
-        <li>프레임 끝 4바이트는 FCS다. Ethernet 설정에서 "Assume packets have FCS"를 켠다.</li>
-      </ul>
-    </div>
-
-    <div class="tab" id="tab-status">
-      <section class="run-ctl">
-        <p class="run-state" id="run-state"></p>
-        <div class="status-actions">
-          <button id="btn-qtenv" class="primary">Qtenv로 시작</button>
-          <button id="btn-sim-start">화면 없이 시작(Cmdenv)</button>
-          <button id="btn-sim-stop" class="danger">시뮬레이션 정지</button>
-        </div>
-      </section>
-      <h3>관측점 pcap</h3>
-      <table class="status-table"><tbody id="pcap-body"></tbody></table>
-      <h3>방화벽 차단(이번 실행)</h3>
-      <table class="status-table"><tbody id="drop-body"></tbody></table>
+      <details class="ws-notes">
+        <summary>Wireshark에서 볼 때</summary>
+        <ul>
+          <li>Modbus/TCP(502)는 Wireshark가 바로 해석한다. CCSDS·ACU·NOS3 해석은 패킷 탭 상세에서 본다.</li>
+          <li>443은 TLS 없는 HTTP다. 분석 → Decode As…에서 HTTP로 바꾸거나 <a href="/static/wireshark/decode_as_entries" download>decode_as_entries</a>를 설정 프로필 폴더에 넣는다.</li>
+          <li>프레임 끝 4바이트는 FCS다. Ethernet 설정에서 "Assume packets have FCS"를 켠다.</li>
+        </ul>
+      </details>
     </div>
   </section>
 </main>
 
 <script src="/static/vendor/xterm.js"></script>
 <script src="/static/vendor/addon-fit.js"></script>
-<script src="/static/app.js"></script>
+<!-- 용어집: 머리의 [용어] 또는 ? -->
+<aside class="drawer hidden" id="glossary" aria-label="용어 풀이">
+  <header>
+    <b>용어 풀이</b>
+    <input id="gl-search" type="search" placeholder="찾을 말" aria-label="용어 찾기">
+    <button id="gl-close" aria-label="용어 풀이 닫기">닫기</button>
+  </header>
+  <dl id="gl-list"></dl>
+</aside>
+
+<script type="module" src="/static/app.js"></script>
 </body>
 </html>

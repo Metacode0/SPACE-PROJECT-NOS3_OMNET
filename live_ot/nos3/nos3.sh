@@ -12,7 +12,11 @@
 #                             jn-nos3   generic radio 모의기(nos3-sc01 + INET 추가 접속). 수신을 0.0.0.0으로 바꾼 설정 사본을 쓴다.
 #                                       컨테이너는 그대로 두고 모의기 프로세스만 다시 띄울 수 있게 한다(INET 접속 lab0이 남는다)
 #   nos3.sh onboard-down    NOS3 "위성 안" 컨테이너와 내부망을 지운다(경계 컨테이너는 run.sh down이 지운다)
-#   nos3.sh cmd 'CFS_RADIO TO_NOOP'   COSMOS로 명령 한 개를 보낸다(무선 경로: COSMOS → CryptoLib → 우주 링크 → radio-sim → cFS)
+#   nos3.sh cmd 'CFS_RADIO TO_NOOP'   COSMOS로 명령 한 개를 보낸다(관리 경로: COSMOS 컨테이너 안에서 실행. COSMOS부터 무선 경로)
+#   nos3.sh send 'CFS_RADIO TO_NOOP'  운용자 경로로 보낸다: 위성 임무관제(jn-mcs) → OMNeT++ 관제망 → COSMOS 명령 중계(7701)
+#                                     → CryptoLib → 우주 링크 → radio-sim → cFS. 시뮬레이션이 돌고 있어야 닿는다
+#   nos3.sh send-tm-on      운용자 경로로 cFS 무선 텔레메트리 내려보내기를 켠다(명령 2개)
+#   nos3.sh relay           COSMOS 명령 중계(gsw_relay.rb, TCP 7701)를 (다시) 띄운다. container jn-gsw가 함께 띄운다
 #   nos3.sh enable-radio-tm  cFS의 무선 텔레메트리 출력을 켠다(NOS3 기본은 꺼져 있다)
 #   nos3.sh status          COSMOS가 우주 링크로 받은 것: RADIO 인터페이스 집계와 텔레메트리 패킷별 수·마지막 수신 시각
 #   nos3.sh gui             COSMOS Launcher(명령 보내기·패킷 보기 등 도구 모음)를 연다
@@ -148,6 +152,20 @@ onboard_start() {
     python3 "$SYNC" learn "$TIMEJSON" "$m" || true
 }
 
+RELAY_SRC="$(dirname -- "${BASH_SOURCE[0]}")/gsw_relay.rb"
+RELAY_PORT=7701
+
+relay_start() {  # COSMOS 컨테이너 안에 명령 중계를 (다시) 띄운다. 로그는 docker logs jn-gsw
+    docker exec jn-gsw sh -c 'for p in $(pgrep -f gsw_relay.rb); do kill $p; done' 2>/dev/null || true
+    docker cp "$RELAY_SRC" jn-gsw:/tmp/gsw_relay.rb >/dev/null
+    docker exec -d -e LANG=C.UTF-8 -e DT_RELAY_PORT=$RELAY_PORT -u "$(id -u):$(id -g)" -w "$GSW_DIR" jn-gsw \
+        sh -c 'exec ruby /tmp/gsw_relay.rb >> /proc/1/fd/1 2>&1'
+}
+
+mcs_send() {  # 운용자 경로: 위성 임무관제 셸에서 COSMOS 명령 중계로(OMNeT++ 망을 지난다)
+    docker exec jn-mcs python3 /sim/ot_sim.py nos3 "$(ipof jn-gsw)" $RELAY_PORT "$1"
+}
+
 radio_start() {  # jn-nos3 안의 radio 모의기 프로세스만 (다시) 띄운다. 컨테이너와 INET 접속(lab0)은 그대로
     docker exec jn-nos3 sh -c 'for p in $(pgrep -f "nos3-single-simulator .*generic-radio-sim"); do kill $p; done; sleep 0.5' 2>/dev/null || true
     docker exec -d jn-nos3 sh -c 'exec ./nos3-single-simulator -f /dtwin/nos3-simulator.xml generic-radio-sim > /proc/1/fd/1 2>&1'
@@ -279,6 +297,7 @@ container)
             -e DISPLAY="${DISPLAY:-:0}" -e QT_X11_NO_MITSHM=1 -e PROCESSOR_ENDIANNESS=LITTLE_ENDIAN \
             --add-host cryptolib:"$(ipof jn-crypto)" --add-host nos-fsw:127.0.0.1 \
             -w "$GSW_DIR" "$COSMOS_IMAGE" ruby tools/CmdTlmServer >/dev/null
+        relay_start
         ;;
     jn-crypto)
         [[ -x "$RUNTIME/nos3/standalone" && -f "$RUNTIME/nos3/lib/libgeneric_radio_sim.so" ]] || "$LIVE_ROOT/nos3/build_udp.sh"
@@ -313,6 +332,17 @@ onboard-down)
 cmd)
     c="${2:?COSMOS 명령, 예: 'CFS_RADIO TO_NOOP'}"
     cosmos_quiet "cmd(ARGV[0]); puts 'sent: ' + ARGV[0]" "$c"
+    ;;
+send)
+    mcs_send "${2:?COSMOS 명령, 예: 'CFS_RADIO TO_NOOP'}"
+    ;;
+send-tm-on)
+    mcs_send "CFS_RADIO TO_ENABLE_OUTPUT with DEST_IP 'radio-sim', DEST_PORT 5011" && mcs_send 'CFS_RADIO TO_RESUME_OUTPUT'
+    ;;
+relay)
+    relay_start
+    sleep 2
+    docker exec jn-gsw sh -c 'pgrep -f gsw_relay.rb >/dev/null' && echo "COSMOS 명령 중계를 띄웠다(TCP $RELAY_PORT, 로그: docker logs jn-gsw)"
     ;;
 enable-radio-tm)
     cosmos_ruby "$TM_ENABLE; puts 'radio TM enabled'"

@@ -406,6 +406,8 @@ def _packet(pkt: SpacePacket, detail: bool) -> tuple[dict, dict]:
         if is_cmd:
             params = ", ".join(f"{k}={v}" for k, v in decoded)
     info = {"mid": pkt.mid, "fc": pkt.fc, "seq": pkt.seq, "name": name, "kind": pkt.kind, "params": params}
+    if not is_cmd and not pkt.truncated:
+        info["data"] = pkt.data   # 위성 상태(satstatus)가 마지막 값을 풀 때 쓴다. 화면 JSON에는 넣지 않는다
     layer = {"name": f"cFS {'명령' if is_cmd else '텔레메트리'}: {name}", "fields": fields, "summary": name}
     return layer, info
 
@@ -498,6 +500,7 @@ def udp_app(payload: bytes, sport: int, dport: int, detail: bool = True) -> dict
 RATE_WINDOW_S = 10.0
 COMMAND_LOG = 30
 DELIVERY_WINDOW_S = 60.0   # 명령을 본 뒤 이 안에 위성 쪽에서 같은 명령(MID·기능 코드·순서)을 보면 도달로 본다
+OPERATOR_WINDOW_S = 10.0   # 운용자 명령이 중계를 지난 뒤 이 안에 COSMOS가 같은 명령을 내면 그 운용자 명령에서 나온 것으로 본다
 
 
 class _Hop:
@@ -538,7 +541,10 @@ class LinkMonitor:
         self.down = [_Hop(s) for s in spec.get("down", [])]
         self.now = 0.0
         self.commands: collections.deque = collections.deque(maxlen=COMMAND_LOG)
-        self.deliveries: collections.deque = collections.deque(maxlen=COMMAND_LOG * 4)   # (MID, 기능, 순서, 시각)
+        # 상향 단계마다 지난 TC 패킷(MID, 기능, 순서, 시각). 명령 하나가 어느 단계까지 닿았는지 맞춘다
+        self.arrivals: dict[int, collections.deque] = {i: collections.deque(maxlen=COMMAND_LOG * 4) for i in range(len(self.up))}
+        self.operator: collections.deque = collections.deque(maxlen=COMMAND_LOG)   # 운용자 명령(관제실 → COSMOS 중계)
+        self.cmd_hop: int | None = None   # COSMOS가 낸 명령(C1)을 본 단계
         self.telemetry: dict[int, dict] = {}
         self.frame_gaps = 0
         self._last_mc: int | None = None
@@ -551,10 +557,15 @@ class LinkMonitor:
         up, down = self._hop(self.up, flow, site), self._hop(self.down, flow, site)
         if up is not None:
             self.up[up].seen(t)
-            if up == 0:
+            kind = info.get("kind")
+            if kind == "opcmd":
+                self.operator.extend({"t": t, "name": p["name"], "hop": up} for p in info.get("packets", []))
+            elif kind == "cmd":
+                self.cmd_hop = up
                 self._log_commands(info, t)
-            elif up == len(self.up) - 1:
-                self._record_delivery(info, t)
+            for p in info.get("packets", []):
+                if p.get("kind") == "TC":
+                    self.arrivals[up].append((p["mid"], p.get("fc"), p["seq"], t))
         if down is not None:
             self.down[down].seen(t)
             if down == len(self.down) - 1:
@@ -568,13 +579,45 @@ class LinkMonitor:
                 self.commands.append({"t": t, "name": p["name"], "params": p.get("params", ""),
                                       "mid": p["mid"], "fc": p.get("fc"), "seq": p["seq"]})
 
-    def _record_delivery(self, info: dict, t: float) -> None:
-        for p in info.get("packets", []):
-            self.deliveries.append((p["mid"], p.get("fc"), p["seq"], t))
+    def _reached(self, c: dict, hop: int) -> float | None:
+        """명령 c가 상향 단계 hop에 닿은 pcap 시각. 못 닿았으면 None."""
+        return next((t for mid, fc, seq, t in self.arrivals[hop]
+                     if mid == c["mid"] and fc == c["fc"] and seq == c["seq"] and 0 <= t - c["t"] <= DELIVERY_WINDOW_S), None)
 
-    def _delivered(self, c: dict) -> bool:
-        return any(mid == c["mid"] and fc == c["fc"] and seq == c["seq"] and 0 <= t - c["t"] <= DELIVERY_WINDOW_S
-                   for mid, fc, seq, t in self.deliveries)
+    def _operator_for(self, c: dict) -> dict | None:
+        """COSMOS 명령 c를 낸 운용자 명령: 같은 명령 이름(끝부분)이 바로 앞 OPERATOR_WINDOW_S 안에 중계로 들어왔다."""
+        tail = c["name"].split(" ")[-1]
+        return next((o for o in reversed(self.operator)
+                     if o["name"].split(" ")[-1] == tail and 0 <= c["t"] - o["t"] <= OPERATOR_WINDOW_S), None)
+
+    def _command_rows(self) -> list[dict]:
+        """명령 표: COSMOS가 낸 명령마다 단계별 도달·지연·경로(운용자/관리). COSMOS까지 못 간 운용자 명령도 넣는다."""
+        n, last = len(self.up), len(self.up) - 1
+        rows, used = [], set()
+        for c in self.commands:
+            op = self._operator_for(c)
+            hops = [False] * n
+            for i in range(n):
+                if i == self.cmd_hop:
+                    hops[i] = True
+                elif op is not None and i == op["hop"]:
+                    hops[i] = True
+                elif self.cmd_hop is not None and i > self.cmd_hop:
+                    hops[i] = self._reached(c, i) is not None
+            sat_t = self._reached(c, last) if last > (self.cmd_hop or 0) else None
+            start = op["t"] if op else c["t"]
+            if op:
+                used.add(id(op))
+            rows.append({"t": round(start, 3), "name": c["name"], "params": c["params"], "mid": f"0x{c['mid']:04x}",
+                         "seq": c["seq"], "delivered": sat_t is not None, "hops": hops,
+                         "via": "operator" if op else "management",
+                         "latency_ms": round((sat_t - start) * 1000) if sat_t is not None else None})
+        for o in self.operator:   # 중계를 지났지만 COSMOS 명령으로 나가지 않은 것(거절·COSMOS 오류)
+            if id(o) not in used and not any(self._operator_for(c) is o for c in self.commands):
+                hops = [i == o["hop"] for i in range(n)]
+                rows.append({"t": round(o["t"], 3), "name": o["name"], "params": "", "mid": "", "seq": None,
+                             "delivered": False, "hops": hops, "via": "operator", "latency_ms": None})
+        return sorted(rows, key=lambda r: r["t"], reverse=True)
 
     def _count_telemetry(self, info: dict, t: float) -> None:
         for p in info.get("packets", []):
@@ -586,6 +629,8 @@ class LinkMonitor:
                 if 0 < skipped < GAP_LIMIT:
                     row["gaps"] += skipped
             row.update(count=row["count"] + 1, last_seq=p["seq"], last_t=t)
+            if p.get("data") is not None:
+                row["data"] = p["data"]
 
     def _count_frame_gap(self, info: dict) -> None:
         mc = info.get("frame", {}).get("mc_count")
@@ -597,6 +642,11 @@ class LinkMonitor:
                 self.frame_gaps += skipped
         self._last_mc = mc
 
+    def latest(self) -> dict[int, dict]:
+        """텔레메트리 MID별 마지막 원본 데이터: {mid: {"name", "data", "age"}}. 위성 상태 화면이 쉬운 값으로 푼다."""
+        return {mid: {"name": r["name"], "data": r["data"], "age": round(self.now - r["last_t"], 1)}
+                for mid, r in self.telemetry.items() if r.get("data") is not None}
+
     def snapshot(self) -> dict:
         def hops(items: list[_Hop]) -> list[dict]:
             return [h.as_json(self.now, items[i - 1] if i else None) for i, h in enumerate(items)]
@@ -604,8 +654,7 @@ class LinkMonitor:
         telemetry = [{"mid": f"0x{mid:04x}", "name": r["name"], "count": r["count"], "gaps": r["gaps"],
                       "last_seq": r["last_seq"], "age": round(self.now - r["last_t"], 1)}
                      for mid, r in sorted(self.telemetry.items(), key=lambda kv: kv[1]["name"])]
-        commands = [{"t": round(c["t"], 3), "name": c["name"], "params": c["params"], "mid": f"0x{c['mid']:04x}",
-                     "seq": c["seq"], "delivered": self._delivered(c)} for c in reversed(self.commands)]
+        commands = self._command_rows()
         return {"now": round(self.now, 3), "up": hops(self.up), "down": hops(self.down),
                 "commands": commands, "telemetry": telemetry,
                 "downlink": {"frame_gaps": self.frame_gaps}}

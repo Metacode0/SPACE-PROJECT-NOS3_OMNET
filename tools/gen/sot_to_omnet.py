@@ -154,9 +154,31 @@ def node_icon(n: dict) -> str:
     return "device/laptop" if n.get("realization") == "docker" else "device/terminal"
 
 
-def node_display(n: dict, ip: str | None) -> str:
+def load_explain(sot_dir: Path) -> dict:
+    """쉬운 설명(explain.yaml). 웹 콘솔과 같은 원천이다. 없으면 빈 것."""
+    path = sot_dir / "explain.yaml"
+    return ct.load_rules(path) if path.exists() else {}
+
+
+def display_text(text: str) -> str:
+    """display string 값에 넣을 글자. 쉼표(인자 구분)·세미콜론(태그 구분)·등호를 다른 글자로, 따옴표·역슬래시·줄바꿈을 뺀다."""
+    for a, b in ((", ", " · "), (",", " · "), (";", "."), ("=", "＝"), ('"', "'"), ("\\", "/"), ("\n", " ")):
+        text = text.replace(a, b)
+    return text.strip()
+
+
+def node_tooltip(n: dict, explain: dict) -> str | None:
+    """Qtenv에서 노드에 마우스를 올렸을 때의 쉬운 풀이(tt): "무엇 — 하는 일". 웹 콘솔 툴팁과 같은 말이다."""
+    e = (explain.get("systems") or {}).get(n["id"]) or (explain.get("roles") or {}).get(n["role"])
+    return display_text(f"{e['what']} — {e['does']}") if e else None
+
+
+def node_display(n: dict, ip: str | None, explain: dict | None = None) -> str:
     """역할·기능별 아이콘과 라벨. 실제 Docker 단말은 초록 상태 점(i2)과 초록 IP 라벨로 구분한다."""
     d = [f"i={node_icon(n)}"]
+    tip = node_tooltip(n, explain or {})
+    if tip:
+        d.append(f"tt={tip}")
     # 한국어 이름은 아이콘 아래 이름 자리에 나온다(generated.ini의 display-name). 여기 t= 에는 주소·실현 방식만 둔다.
     # 실제 Docker 단말은 초록 점과 초록 글씨. 방화벽의 t= 는 DtFirewallAcl이 허용·차단 집계로 채운다
     if n.get("realization") == "docker":
@@ -172,15 +194,26 @@ def ned_quote(s: str) -> str:
     return s.replace('"', "'")
 
 
-def ned_figures(layout: dict, network_title: str) -> list[str]:
-    """구역 바닥판·라벨·제목·범례를 NED @figure로. 바닥판은 장비 아래(zIndex<0)에 그린다."""
+def text_width(text: str, size: int = 11) -> float:
+    """글자 폭 어림(px): 한글은 전각, 나머지는 반각."""
+    return sum(size if ord(ch) > 0x2E80 else size * 0.58 for ch in text)
+
+
+def ned_figures(layout: dict, network_title: str, explain: dict | None = None, zone_level: dict | None = None) -> list[str]:
+    """구역 바닥판·라벨·제목·범례를 NED @figure로. 바닥판은 장비 아래(zIndex<0)에 그린다.
+    explain이 있으면 구역 라벨 뒤에 그 층의 쉬운 풀이(levels.hint)를, 범례는 qtenv_legend를 쓴다."""
+    explain, zone_level = explain or {}, zone_level or {}
+    levels = explain.get("levels") or {}
     figs = []
     for i, pl in enumerate(layout["plates"]):
         pts = ",".join(f"{x:.0f},{y:.0f}" for x, y in pl["points"])
         figs.append(f'        @figure[zone{i}](type=polygon; points={pts}; fillColor="{pl["fill"]}"; '
                     f'fillOpacity=0.75; lineColor="{pl["stroke"]}"; lineWidth=2; zIndex=-2);')
         x, y = pl["label_at"]
-        figs.append(f'        @figure[zone{i}label](type=text; pos={x + 8:.0f},{y - 8:.0f}; text="{ned_quote(pl["label"])}"; '
+        level = zone_level.get(pl.get("zone"))
+        hint = (levels.get(f"{float(level):g}") or {}).get("hint") if level is not None else None
+        label = f'{pl["label"]} — {hint}' if hint else pl["label"]
+        figs.append(f'        @figure[zone{i}label](type=text; pos={x + 8:.0f},{y - 8:.0f}; text="{ned_quote(label)}"; '
                     f'color="{pl["stroke"]}"; font=,11,bold; zIndex=-1);')
     for i, st in enumerate(layout["sites"]):
         x, y = st["at"]
@@ -188,9 +221,10 @@ def ned_figures(layout: dict, network_title: str) -> list[str]:
                     f'color="#24292F"; font=,18,bold; zIndex=-1);')
     view = layout["view"]
     # 제목·범례 상자. Qtenv가 맨 왼쪽 위에 네트워크 이름을 쓰므로 그 아래(y=30)부터 둔다
-    legend = view.get("omnet_legend", [])
+    legend = explain.get("qtenv_legend") or view.get("omnet_legend", [])
     box_h = 44 + LEGEND_LINE_H * len(legend)
-    figs.append(f'        @figure[legendbox](type=rectangle; pos=14,30; size=860,{box_h}; cornerRadius=6; '
+    box_w = max(860, round(28 + max((text_width(t) for _, t in legend), default=0)))
+    figs.append(f'        @figure[legendbox](type=rectangle; pos=14,30; size={box_w},{box_h}; cornerRadius=6; '
                 f'fillColor="#FFFFFF"; fillOpacity=0.92; lineColor="#D0D7DE"; zIndex=-1);')
     figs.append(f'        @figure[title](type=text; pos=26,38; text="{ned_quote(view.get("title", network_title))}"; '
                 f'color="#24292F"; font=,15,bold);')
@@ -268,12 +302,14 @@ def ned_network(sot_dir: Path, network: str, header: str, topo: dict, ipam: dict
                      f"  // {link['id']}")
 
     layout = canvas_layout(sot_dir)
+    explain = load_explain(sot_dir)
+    zone_level = {z["id"]: z.get("level") for z in topo["zones"]}
     pos = layout["pos"]
     node_ip = {i["if"].split(".")[0]: i["addr"].split("/")[0] for i in ipam["interfaces"]
                if nodes[i["if"].split(".")[0]]["role"] in ("host", "server")}
     subs = []
     for nid, n in nodes.items():
-        disp = node_display(n, node_ip.get(nid))
+        disp = node_display(n, node_ip.get(nid), explain)
         if nid in pos:
             disp = f"p={pos[nid][0]:.0f},{pos[nid][1]:.0f};" + disp
         subs.append(f'        {ned_id(nid)}: {n["_ned"]} {{ parameters: @display("{disp}"); gates: ethg[{gates.get(nid, 0)}]; }}')
@@ -298,7 +334,7 @@ def ned_network(sot_dir: Path, network: str, header: str, topo: dict, ipam: dict
         "{",
         "    parameters:",
         f'        @display("bgb={w:.0f},{h:.0f},#FFFFFF");',
-        *ned_figures(layout, network),
+        *ned_figures(layout, network, explain, zone_level),
         "    submodules:",
         f'        configurator: Ipv4NetworkConfigurator {{ @display("p={bx:.0f},{by:.0f};is=vs"); }}',
         f'        scenarioManager: ScenarioManager {{ @display("p={bx + 50:.0f},{by:.0f};is=vs"); }}',

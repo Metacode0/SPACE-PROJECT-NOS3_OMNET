@@ -26,6 +26,7 @@ HTTP_PORTS = {443, 80}
 PG_PORT = 5432
 MODBUS_PORT = 502
 ACU_PORT = 5200
+RELAY_PORT = 7701   # NOS3 지상 SW(COSMOS) 명령 중계(live_ot/nos3/gsw_relay.rb). 운용자 명령이 관제망을 지나는 구간
 
 HTTP_STARTS = (b"GET ", b"POST ", b"PUT ", b"HEAD ", b"DELETE ", b"HTTP/")
 
@@ -92,6 +93,26 @@ def hexdump(b: bytes, limit: int = 512) -> list[str]:
 def _data_layer(payload: bytes) -> dict:
     """해석하지 못한 데이터는 보이는 글자만 보여 준다."""
     return {"name": "데이터", "fields": [("내용", printable(payload))], "summary": printable(payload, 60)}
+
+
+def relay_layer(p: bytes, to_server: bool) -> dict | None:
+    """COSMOS 명령 중계: 요청은 COSMOS 명령 한 줄, 답은 JSON 한 줄. 요청이면 NOS3 연계 집계용 정보도 붙인다."""
+    try:
+        text = p.decode("utf-8").strip()
+    except UnicodeDecodeError:
+        return None
+    if not text or "\n" in text:
+        return None
+    if to_server:
+        return {"name": "운용자 명령(COSMOS 중계)", "fields": [("명령", text), ("경로", "관제실 → COSMOS → CryptoLib → 우주 링크 → 위성")],
+                "summary": f"운용자 명령 {text}",
+                "nos3": {"kind": "opcmd", "packets": [{"kind": "OPCMD", "name": text}], "frame": {}}}
+    try:
+        r = json.loads(text)
+    except ValueError:
+        return None
+    verdict = f"보냄 {r.get('sent', '')}" if r.get("ok") else f"거절 {r.get('error', '')}"
+    return {"name": "COSMOS 중계 답", "fields": [("결과", verdict), ("시각", r.get("at", ""))], "summary": f"중계 답 · {verdict}"}
 
 
 def http_layer(p: bytes) -> dict | None:
@@ -316,6 +337,10 @@ def _tcp_app(payload: bytes, sport: int, dport: int) -> tuple[str, dict]:
         app = pg_layer(payload, to_server=(dport == PG_PORT))
         if app:
             return "pg", app
+    if RELAY_PORT in ports:
+        app = relay_layer(payload, to_server=(dport == RELAY_PORT))
+        if app:
+            return "nos3", app
     app = http_layer(payload)
     if app:
         return "http", app
@@ -337,6 +362,8 @@ def _tcp_proto_by_port(sport: int, dport: int) -> str:
         return "modbus"
     if ACU_PORT in ports:
         return "acu"
+    if RELAY_PORT in ports:
+        return "nos3"
     return "tcp"
 
 
@@ -418,8 +445,11 @@ def dissect(raw: bytes, detail: bool = True) -> dict:
         ("윈도", win), ("데이터 길이", len(payload))]})
     if payload:
         d["proto"], app = _tcp_app(payload, sport, dport)
+        nos3 = app.pop("nos3", None)
         d["layers"].append(app)
         d["app"] = app["summary"]
+        if nos3:
+            d["nos3"] = nos3
     else:
         d["proto"] = _tcp_proto_by_port(sport, dport)
     return d

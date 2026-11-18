@@ -11,11 +11,13 @@ pcaps:
   jn_ctl: {file: jn_fw_ctl.pcap, label: 전남 제어망 방화벽}
   space: {file: jn_gs_rf.pcap, label: 지상국 안테나·RF}
   sat: {file: jn_sat_rf.pcap, label: 위성 통신 탑재체}
+  jn_sup: {file: jn_sup_sw.pcap, label: 전남 관제망 스위치}
 drops: "*-drops.csv"
-# NOS3 연계 구간: 정책 흐름(C1·S3·S4·C2)을 어느 관측점(pcaps 키)에서 세는지. 위에서 아래로 데이터가 지나는 순서다
+# NOS3 연계 구간: 정책 흐름(O7·C1·S3·S4·C2)을 어느 관측점(pcaps 키)에서 세는지. 위에서 아래로 데이터가 지나는 순서다
 nos3:
   script: nos3/nos3.sh            # 웹 콘솔의 NOS3 명령(NOOP·텔레메트리 켜기·COSMOS 집계·시각 차)이 부르는 스크립트
   up:
+    - {flow: O7, site: jn_sup, label: 관제실 → COSMOS 운용자 명령}
     - {flow: C1, site: jn_ctl, label: COSMOS → CryptoLib 명령}
     - {flow: S3, site: space, label: 지상국 안테나로 보낸 TC 프레임}
     - {flow: S3, site: sat, label: 위성이 받은 TC 프레임}

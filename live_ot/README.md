@@ -297,13 +297,30 @@ sudo simulations/generated/net-down.sh
 - **웹 콘솔 [패킷]**: 행을 누르면 계층별 내용이 보인다. SQL 문장, CCSDS TC/TM, Modbus 레지스터 값까지 풀어 준다. 막힌 시도는 빨간 행(방화벽·구역·사유)으로 나온다. [노드] 탭에서 노드를 고르면 그 노드 패킷만 보인다.
 - **Wireshark**: 웹 콘솔 [Wireshark] 탭에서 방화벽별 pcap을 받거나 실시간으로 본다.
 
+## 운용자 명령 경로(NOS3를 OMNeT++ 망으로 조작)
+
+위성 임무관제(MCS) 셸에서 보낸 명령이 OMNeT++ 망을 지나 위성에 간다.
+
+```
+jn-mcs 셸 ──TCP 7701(O7, 전남 관제망)──▶ COSMOS 명령 중계(gsw_relay.rb) ──▶ COSMOS ──UDP 6010(C1)──▶ CryptoLib
+  ──UDP 8010(S3)──▶ 지상국 RF ⟿ 우주 링크 ⟿ 위성 RF ──▶ NOS3 radio-sim ──▶ cFS
+```
+
+- MCS 셸: `python3 /sim/ot_sim.py nos3 10.30.20.12 7701 'CFS_RADIO TO_NOOP'` (셸 위 빠른 명령에 있다)
+- 호스트: `./live_ot/nos3/nos3.sh send 'CFS_RADIO TO_NOOP'`, `./live_ot/nos3/nos3.sh send-tm-on`
+- 중계는 위성 상태를 바꾸지 않는 명령만 받는다: 무선 경로 대상(`*_RADIO`)의 NOOP, 텔레메트리 내려보내기 켜기·다시 시작·멈춤. `nos3.sh container jn-gsw`가 함께 띄우고, `nos3.sh relay`로 다시 띄운다. 로그: `docker logs jn-gsw`
+- 관측점 `jn_sup_sw.pcap`(전남 관제망 스위치, 받은 프레임만)을 더해 MCS ↔ COSMOS 구간이 패킷 탭·그래프에 보인다. 다음 실행부터 생긴다
+- 정책: O7(MCS → COSMOS 7701 허용), N17(공격자 PC → COSMOS 7701 차단). 흐름은 45개다(공급망 차단 N13~N17 포함)
+- `nos3.sh cmd`(관리 경로, COSMOS 컨테이너 안에서 실행)와 `nos3.sh follow`의 자동 텔레메트리 켜기는 그대로다. 웹 콘솔 NOS3 탭은 두 경로를 "운용자/관리"로 구분해 보인다
+
 ## Qtenv 화면
 
 - 아이콘 아래 이름은 SoT의 한국어 이름이다(`display-name`). 예: `"전남 제어망 방화벽"`, `"위성 임무관제(MCS)"`. `run.sh sim Qtenv`가 Qtenv의 이름 형식을 "표시 이름"으로 맞추고, 지난번에 열어 둔 검사 창은 닫는다([tools/qtenv/qtenv_prefs.py](../tools/qtenv/qtenv_prefs.py)).
-- 구역 판 색은 Purdue 수준이다. 판 이름 예: `경남 · L1 기본 제어`, `전남 · L3.5 DMZ`.
+- 장비에 마우스를 올리면 그 장비가 하는 일을 쉬운 말로 보인다(툴팁, 예: "궤도 계산실(FDS) — 위성이 지금 어디 있는지 계산해 안테나가 볼 방향을 정해 준다"). 문장은 [sot/ot_target/explain.yaml](../sot/ot_target/explain.yaml)에서 생성기가 넣고, 웹 콘솔도 같은 문장을 쓴다.
+- 구역 판 색은 Purdue 수준이다. 판 이름 뒤에 그 층의 쉬운 풀이가 붙는다. 예: `경남 · L1 기본 제어 — 장비를 직접 움직이는 제어기`, `전남 · L3.5 DMZ — 바깥은 여기까지만 들어온다`. 왼쪽 위 범례도 쉬운 말이다.
 - 방화벽 위 `허용 N · 차단 M · 연결 K`는 실시간 집계다. 정책으로 막힌 패킷만 빨간 패킷 표시로 보인다. 큐 넘침·ARP 실패는 그리지 않는다(몰릴 때 그림이 수천 개로 불어나 Qtenv가 실시간을 놓쳤다. 필터 시험: [tests/visual](../tests/visual/test_drop_filter.py)).
 - 링크 화살표 색: 파랑 HTTP 443, 초록 PostgreSQL 5432, 보라 CCSDS·Modbus·ACU, 주황 우주 링크(UDP 8010/8011), 회색 그 밖(ARP·ping 등).
-- 지상국 글자에 안테나 지향각과 위성 방향 오차, 위성 통신 탑재체 글자에 앙각·방위·거리가 보인다. ▶▶를 누르기 전에는 "궤도 시계 대기 중"이다.
+- 위성 통신 탑재체 글자는 지금 교신할 수 있는지와 어느 쪽 하늘에 몇 도로 떠 있는지다(예: `위성 보임 · 교신 가능` / `남동쪽 하늘 20.3° 높이 · 1301 km`, 지면 `위성 지평선 아래 · 교신 불가`). 지상국 글자는 안테나가 보는 방향과 위성과 어긋난 각도다(예: `안테나: 남동쪽 150° · 높이 20° · 위성과 0.2° 어긋남`, 허용치를 넘으면 빨강과 "(빔 밖)"). ▶▶를 누르기 전에는 "궤도 시계 대기 중"이다.
 - 모듈 이름(`jn_fw_ctl` 등)이 필요하면 캔버스 오른쪽 클릭 → Submodule Name Format에서 바꾼다.
 
 ## 시뮬레이션과 컨테이너의 동기화

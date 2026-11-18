@@ -6,6 +6,7 @@
 #include "inet/common/ModuleAccess.h"
 
 #include "DisplayColors.h"
+#include "PlainWords.h"
 #include "OrbitMath.h"
 
 namespace dtwin {
@@ -106,12 +107,14 @@ void DtAntennaMount::handleSelfMessage(cMessage *msg)
 
 std::string DtAntennaMount::statusText() const
 {
+    // 쉬운 말: 안테나가 어느 방향·높이를 보는지, 위성과 얼마나 어긋났는지(허용치를 넘으면 빔 밖 = 교신 끊김)
     double err = pointingError();
-    char buf[160];
+    char buf[200];
     if (std::isnan(err))
-        std::snprintf(buf, sizeof(buf), "안테나 %.0f°/%.0f°", azimuth, elevation);
+        std::snprintf(buf, sizeof(buf), "안테나: %s쪽 %.0f° · 높이 %.0f°", compassKo(azimuth), azimuth, elevation);
     else
-        std::snprintf(buf, sizeof(buf), "안테나 %.0f°/%.0f° · 오차 %.1f°", azimuth, elevation, err);
+        std::snprintf(buf, sizeof(buf), "안테나: %s쪽 %.0f° · 높이 %.0f° · 위성과 %.1f° 어긋남%s", compassKo(azimuth), azimuth,
+                      elevation, err, err > pointingTolerance ? "(빔 밖)" : "");
     return buf;
 }
 

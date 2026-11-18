@@ -69,7 +69,7 @@ def test_nos3_action_runs_fixed_arguments_and_hides_env_warnings(tmp_path):
     import json
     resp = asyncio.run(make_nos3_app(tmp_path).nos3_action(FakeRequest({"action": "noop"})))
     body = json.loads(resp.text)
-    assert body == {"ok": True, "output": "args: cmd CFS_RADIO TO_NOOP"}
+    assert body == {"ok": True, "output": "args: send CFS_RADIO TO_NOOP"}
 
 
 class FakeModel:
@@ -157,3 +157,10 @@ def test_nos3_flow_is_judged_from_link_observations(tmp_path):
     link.observe("C2", "ctl", {"kind": "tlm", "packets": [], "frame": {}}, t=400.0)   # 시각만 흐른다
     assert asyncio.run(flow_app(tmp_path, (30.0, 5.0), link).run_flow(flow))["status"] == "FAIL"
     assert asyncio.run(flow_app(tmp_path, (-30.0, 5.0), link).run_flow(flow))["status"] == "SKIP"
+
+
+def test_model_json_has_zone_info():
+    """그래프 배치에 쓰는 구역 메타(사이트·Purdue 수준)."""
+    info = server.Model(REPO / "sot/ot_target", REPO / "live_ot").as_json()["zone_info"]
+    assert info["gn-dmz"] == {"site": "gn", "site_name": "경남", "level": 3.5, "transit": False}
+    assert info["wan"]["site"] is None and info["wan"]["transit"] is True

@@ -9,6 +9,7 @@
 #include <sstream>
 
 #include "DisplayColors.h"
+#include "PlainWords.h"
 
 namespace dtwin {
 
@@ -170,9 +171,18 @@ void DtOrbitMobility::refreshDisplay() const
     char text[160];
     if (runStartMsg != nullptr)   // 아직 실행을 시작하지 않았다
         std::snprintf(text, sizeof(text), "궤도 시계 대기 중\n실행하면 %.0f s부터 돈다", runStartTime);
-    else
-        std::snprintf(text, sizeof(text), "앙각 %.1f° · 방위 %.0f°\n거리 %.0f km · %s", elevation, orbit::azimuthDeg(p),
-                      orbit::range(p) / 1000, visible ? "지상국에서 보임" : "지평선 아래");
+    else {
+        // 쉬운 말: 어느 쪽 하늘에 몇 도 높이로 떠 있는지, 지금 교신할 수 있는지. 숫자(앙각·방위·거리)도 남긴다
+        double azimuth = orbit::azimuthDeg(p);
+        const char *where = compassKo(azimuth);
+        double km = orbit::range(p) / 1000;
+        if (visible)
+            std::snprintf(text, sizeof(text), "위성 보임 · 교신 가능\n%s쪽 하늘 %.1f° 높이 · %.0f km", where, elevation, km);
+        else if (elevation >= 0)
+            std::snprintf(text, sizeof(text), "위성 낮음 · 교신 안 함\n%s쪽 지평선 %.1f° · %.0f km", where, elevation, km);
+        else
+            std::snprintf(text, sizeof(text), "위성 지평선 아래 · 교신 불가\n%s쪽 %.0f° 아래 · %.0f km", where, -elevation, km);
+    }
     auto& ds = getParentModule()->getDisplayString();
     ds.setTagArg("t", 0, text);
     ds.setTagArg("t", 1, "r");

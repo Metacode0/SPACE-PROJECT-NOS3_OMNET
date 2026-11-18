@@ -46,7 +46,12 @@ def ot_pairs(node: str, ip: dict) -> list[tuple[str, str]]:
              "jn-fds": [(f"{SIM} pass", "지금 위성 앙각·방위·거리, 다음 AOS"),
                         (f"{SIM} bias 15", "지향 방위에 15° 오차 주입(bias 0으로 끔) → 링크가 끊긴다")],
              "jn-sat": [(f"{SIM} udpping {ip['jn-fep']} 8011 hi", "하향 링크로 FEP에 PING")],
-             "jn-mcs": [(f"{SIM} udptc {ip['jn-sat']} 8010 X", "관제가 위성에 직접(막혀야 함, N11)")]}
+             "jn-mcs": [(f"{SIM} nos3 {ip['jn-gsw']} 7701 'CFS_RADIO TO_NOOP'",
+                         "NOS3 위성에 연결 확인 명령(관제망 → COSMOS → CryptoLib → 우주 링크, O7)"),
+                        (f"{SIM} nos3 {ip['jn-gsw']} 7701 \"CFS_RADIO TO_ENABLE_OUTPUT with DEST_IP 'radio-sim', DEST_PORT 5011\"",
+                         "NOS3 위성 텔레메트리 내려보내기 켜기"),
+                        (f"{SIM} nos3 {ip['jn-gsw']} 7701 'CFS_RADIO TO_RESUME_OUTPUT'", "NOS3 텔레메트리 다시 시작"),
+                        (f"{SIM} udptc {ip['jn-sat']} 8010 X", "관제가 위성에 직접(막혀야 함, N11)")]}
     pairs += space.get(node, [])
     pairs += [(f"{SIM} send <IP> <포트> 보낼 글자", "아무 TCP 포트로 글자 보내기"),
               (f"{SIM} listen 7000", "이 장비에서 받기(같은 구역 장비가 send)")]
@@ -59,10 +64,9 @@ def ot_tips(node: str, ip: dict) -> list[str]:
 
 
 def business_pairs(gateway: str) -> list[tuple[str, str]]:
-    """업무 컨테이너(busybox 도구가 있다)의 손 명령: (명령, 설명)."""
-    return [(f"ping -c 3 {gateway}", "게이트웨이(방화벽) 응답 시간"),
-            ("traceroute -n <IP>", "지나는 홉. 구역이 다르면 방화벽에서 끊긴다"),
-            (RAW_HTTP, "원시 HTTP 요청"),
+    """업무 컨테이너(busybox 도구가 있다)의 손 명령: (명령, 설명).
+    ping·traceroute 같은 망 점검은 웹 콘솔이 netcmds로 실제 주소를 넣어 따로 보인다. 여기는 데이터를 보내는 것만 둔다."""
+    return [(RAW_HTTP, "원시 HTTP 요청"),
             ("nc -lk -p 9000 > /dev/null", "받는 쪽(같은 구역 컨테이너)"),
             ("dd if=/dev/zero bs=1k count=1000 | nc -w 2 <IP> 9000", "1 MB 대량 전송")]
 

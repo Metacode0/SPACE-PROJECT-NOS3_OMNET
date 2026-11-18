@@ -252,3 +252,32 @@ def test_link_monitor_delivery_is_order_independent():
     delivered = [(c["name"], c["t"], c["delivered"]) for c in m.snapshot()["commands"]]
     assert delivered == [("TO TO_ENABLE_OUTPUT", 500.0, False), ("TO TO_RESUME_OUTPUT", 10.1, False),
                          ("TO TO_ENABLE_OUTPUT", 10.0, True)]
+
+
+# ---------------------------------------------------------------- 운용자 경로(관제실 → COSMOS 중계)와 단계별 도달
+
+OP_HOPS = {"up": [{"flow": "O7", "site": "sup", "label": "관제실 → COSMOS"}] + HOPS["up"], "down": HOPS["down"]}
+
+
+def test_command_records_each_hop_reached_and_latency():
+    m = nos3.LinkMonitor(OP_HOPS)
+    noop = {"mid": 0x1880, "fc": 0, "seq": 0, "name": "TO TO_NOOP", "kind": "TC"}
+    m.observe("O7", "sup", info("opcmd", [{"kind": "OPCMD", "name": "CFS_RADIO TO_NOOP"}]), t=9.8)
+    m.observe("C1", "ctl", info("cmd", [noop]), t=10.0)
+    m.observe("S3", "gs", info("tc_frame", [noop]), t=10.1)
+    m.observe("S3", "sat", info("tc_frame", [noop]), t=10.25)
+    c = m.snapshot()["commands"][0]
+    assert c["via"] == "operator" and c["hops"] == [True, True, True, True]
+    assert c["delivered"] is True and c["latency_ms"] == 450   # 관제실에서 보낸 때부터 위성이 받은 때까지
+    assert [h["count"] for h in m.snapshot()["up"]] == [1, 1, 1, 1]
+
+
+def test_management_path_command_and_stuck_operator_command():
+    m = nos3.LinkMonitor(OP_HOPS)
+    enable = {"mid": 0x1880, "fc": 2, "seq": 0, "name": "TO TO_ENABLE_OUTPUT", "kind": "TC"}
+    m.observe("C1", "ctl", info("cmd", [enable]), t=20.0)                 # 관리 경로(docker exec)로 들어온 명령
+    m.observe("O7", "sup", info("opcmd", [{"kind": "OPCMD", "name": "CFS_RADIO TO_NOOP"}]), t=40.0)   # COSMOS에서 멈춤
+    rows = {c["name"]: c for c in m.snapshot()["commands"]}
+    assert rows["TO TO_ENABLE_OUTPUT"]["via"] == "management" and rows["TO TO_ENABLE_OUTPUT"]["hops"] == [False, True, False, False]
+    stuck = rows["CFS_RADIO TO_NOOP"]
+    assert stuck["via"] == "operator" and stuck["hops"] == [True, False, False, False] and stuck["delivered"] is False

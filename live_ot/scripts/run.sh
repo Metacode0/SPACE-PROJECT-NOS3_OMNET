@@ -63,7 +63,7 @@ up)
     if nodes | grep -qx jn-nos3; then "$LIVE_ROOT/nos3/nos3.sh" onboard-up; fi
     for n in $(nodes); do
         case "$n" in
-        workload-driver) docker run -d --name "$n" --hostname "$n" --network none "$LIVE_IMAGE" sleep 2147483647 >/dev/null ;;
+        workload-driver|atk-it) docker run -d --name "$n" --hostname "$n" --network none "$LIVE_IMAGE" sleep 2147483647 >/dev/null ;;   # atk-it: 보안 시험용 공격자(쉼. docker exec로 공격)
         *-db) docker run -d --name "$n" --hostname "$n" --network none -e POSTGRES_HOST_AUTH_METHOD=trust "$LIVE_IMAGE" >/dev/null ;;
         gn-egse) ot "$n" egse ;;
         gn-tvac-plc) ot "$n" plc ;;

@@ -48,6 +48,9 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(REPO / "tools" / "gen"))
 import dissect  # noqa: E402
 import nos3_link  # noqa: E402
+import netcmds  # noqa: E402
+import satstatus  # noqa: E402
+import dbview  # noqa: E402
 import sot_to_omnet  # noqa: E402  Qtenv 화면과 같은 배치(canvas_layout)를 쓴다
 import space  # noqa: E402
 
@@ -56,8 +59,8 @@ SITE_LABEL: dict[str, str] = {}  # 관측점 키 → 화면 이름
 SIM_UIS = ("Cmdenv", "Qtenv")   # /api/sim/start가 받는 실행 화면
 # 웹 콘솔에서 부를 수 있는 NOS3 명령(nos3.sh 인자). 요청 값을 명령에 그대로 넣지 않는다
 NOS3_ACTIONS = {
-    "noop": ("cmd", "CFS_RADIO TO_NOOP"),       # 무선 경로로 NOOP 명령 하나
-    "enable_tm": ("enable-radio-tm",),          # cFS 무선 텔레메트리 켜기
+    "noop": ("send", "CFS_RADIO TO_NOOP"),      # 운용자 경로(관제실 → OMNeT++ 관제망 → COSMOS 중계)로 NOOP 하나
+    "enable_tm": ("send-tm-on",),               # 운용자 경로로 cFS 무선 텔레메트리 켜기
     "cosmos_status": ("status",),               # COSMOS RADIO 인터페이스 집계·패킷별 수
     "sync": ("sync",),                          # NOS3(42)와 우리 궤도의 시각 차·위치 차
 }
@@ -132,6 +135,8 @@ class Model:
         self.topo = read_yaml(sot / "topology.yaml")
         self.ipam = read_yaml(sot / "ipam.yaml")
         self.policy = read_yaml(sot / "policy.yaml")
+        explain = sot / "explain.yaml"   # 쉬운 설명(Qtenv 툴팁과 같은 원천). 없으면 빈 것
+        self.explain = read_yaml(explain) if explain.exists() else {}
         bindings = json.loads((live / "simulations/generated/bindings.json").read_text())
         self.bindings = {e["node"]: e for e in bindings["endpoints"]}
         self.ip_node = {i["addr"].split("/")[0]: endpoint_node(i["if"]) for i in self.ipam["interfaces"]}
@@ -184,6 +189,7 @@ class Model:
 
     def as_json(self) -> dict:
         zone_site = {z["id"]: z.get("site") for z in self.topo["zones"]}
+        site_name = {st["id"]: st["name"] for st in self.topo["sites"]}
 
         def cross_site(f: dict) -> bool:
             return zone_site.get(self._zone(f["src"])) != zone_site.get(self._zone(f["dst"]))
@@ -197,8 +203,12 @@ class Model:
             "flows": [dict(f, cross_site=cross_site(f)) for f in self.policy["flows"]],
             "plates": self.layout["plates"], "sites": self.layout["sites"], "size": self.layout["size"],
             "zones": self.zone_names,
+            "zone_info": {z["id"]: {"site": z.get("site"), "site_name": site_name.get(z.get("site")),
+                                    "level": float(z["level"]), "transit": bool(z.get("transit"))}
+                          for z in self.topo["zones"]},
             "sot": display_path(self.sot),
             "pcaps": {k: SITE_LABEL[k] for k in SITES},
+            "explain": self.explain,
         }
 
     def _node_json(self, n: dict) -> dict:
@@ -638,7 +648,7 @@ class App:
             return web.json_response({"available": False})
         nos3 = self.runtime / "nos3"
         st = space.state(self.ot_sim.orbit_azel, sc, time.time(), space.load_json(nos3 / "time.json"),
-                         space.follow_running(nos3 / "follow.pid"))
+                         space.follow_running(nos3 / "follow.pid"), subpoint=getattr(self.ot_sim, "subpoint", None))
         return web.json_response(dict(st, available=True))
 
     async def nos3_state(self, request: web.Request) -> web.StreamResponse:
@@ -648,8 +658,14 @@ class App:
         nos3_dir = self.runtime / "nos3"
         timing = space.load_json(nos3_dir / "time.json") or {}
         names = nos3_link.dictionary()
+
+        def decode(mid: int, data: bytes) -> dict:
+            defn = names.tlm.get(mid)
+            return dict(names.decode(defn, data)) if defn else {}
+
         return web.json_response(dict(
             self.hub.link.snapshot(), available=True,
+            status=satstatus.build(self.hub.link.latest(), decode),
             sync={"offset": timing.get("offset"), "delta": timing.get("delta"),
                   "follow": space.follow_running(nos3_dir / "follow.pid")},
             dictionary={"tlm": len(names.tlm), "cmd": len(names.cmd)},
@@ -673,12 +689,137 @@ class App:
                  if not line.startswith("Warning: overwriting previous environment")]   # env.sh의 setenv 경고
         return web.json_response({"ok": proc.returncode == 0, "output": "\n".join(lines)[-NOS3_OUTPUT_MAX:]})
 
+    # -------------------------------------------------------------- 데이터(DB)
+
+    def db_nodes(self) -> list[str]:
+        """DB 컨테이너: 실제 컨테이너 가운데 ID가 -db로 끝나는 것(dev-db·test-db·ops-db)."""
+        return [n for n in self.model.bindings if n.endswith("-db")]
+
+    def db_seed_file(self, node: str) -> Path:
+        return self.live / "services" / "db" / f"{node}.sql"
+
+    def _db_card(self, node: str) -> dict:
+        n = self.model.node_by_id.get(node, {})
+        card = {"node": node, "label": self.model.label(node), "zone": self.model.zone_label(n.get("zone", "")),
+                "ip": self.model.bindings[node]["ip"], "seed": self.db_seed_file(node).exists()}
+        try:
+            card.update(ok=True, tables=dbview.tables(node))
+        except dbview.DbError as e:
+            card.update(ok=False, error=str(e), tables=[])
+        return card
+
+    async def db_list(self, request: web.Request) -> web.StreamResponse:
+        cards = await asyncio.gather(*(asyncio.to_thread(self._db_card, n) for n in self.db_nodes()))
+        return web.json_response({"dbs": list(cards)})
+
+    async def db_rows(self, request: web.Request) -> web.StreamResponse:
+        node, table = request.match_info["node"], request.match_info["table"]
+        if node not in self.db_nodes():
+            return web.json_response({"error": "없는 DB"}, status=404)
+        try:
+            return web.json_response(await asyncio.to_thread(dbview.rows, node, table))
+        except KeyError:
+            return web.json_response({"error": "그 DB에 없는 테이블"}, status=400)
+        except dbview.DbError as e:
+            return web.json_response({"error": str(e)}, status=502)
+
+    async def db_erd(self, request: web.Request) -> web.StreamResponse:
+        """세 DB의 ERD(테이블·열·외래키)와 DB 사이 참조(explain.yaml db_links: 번호·지문으로 잇는 것)."""
+        def one(node: str) -> dict:
+            try:
+                return dict(dbview.erd(node), node=node, label=self.model.label(node), ok=True)
+            except dbview.DbError as e:
+                return {"node": node, "label": self.model.label(node), "ok": False, "error": str(e), "tables": [], "fks": []}
+        dbs = await asyncio.gather(*(asyncio.to_thread(one, n) for n in self.db_nodes()))
+        return web.json_response({"dbs": list(dbs), "links": self.model.explain.get("db_links", [])})
+
+    async def db_trace(self, request: web.Request) -> web.StreamResponse:
+        def one(node: str) -> list[dict]:
+            try:
+                return dbview.events(node)
+            except dbview.DbError:
+                return []
+        nodes = self.db_nodes()
+        per_db = dict(zip(nodes, await asyncio.gather(*(asyncio.to_thread(one, n) for n in nodes))))
+        return web.json_response({"workflows": dbview.trace(per_db),
+                                  "labels": {n: self.model.label(n) for n in nodes}})
+
+    async def db_seed(self, request: web.Request) -> web.StreamResponse:
+        """예시 업무 데이터를 넣는다(관리 경로, 다시 눌러도 같은 결과). 시뮬레이션 망이 멈춰 있어도 된다."""
+        def one(node: str) -> dict:
+            f = self.db_seed_file(node)
+            if not f.exists():
+                return {"node": node, "ok": False, "message": "예시 데이터 파일이 없다"}
+            ok, msg = dbview.seed(node, f.read_text(encoding="utf-8"))
+            return {"node": node, "ok": ok, "message": msg}
+        results = await asyncio.gather(*(asyncio.to_thread(one, n) for n in self.db_nodes()))
+        return web.json_response({"results": list(results)})
+
     async def node_commands(self, request: web.Request) -> web.StreamResponse:
         """셸 빠른 명령: 이 노드가 시작하는 흐름과 장비 손 명령(live_ot/tools/node_banner.py)."""
         node = request.match_info["node"]
         if node not in self.model.bindings:
             return web.json_response({"error": "없는 컨테이너"}, status=404)
-        return web.json_response({"node": node, "commands": self.banner.commands(node) if self.banner else []})
+        cmds = list(self.banner.commands(node)) if self.banner else []
+        cmds += self.net_commands(node)
+        return web.json_response({"node": node, "commands": cmds})
+
+    _tools_cache: dict[str, set] = {}
+
+    def container_tools(self, node: str) -> set:
+        """컨테이너 안에 있는 네트워크 도구. 한 번 물어 기억한다(이미지는 바뀌지 않는다)."""
+        if node not in self._tools_cache:
+            rc, out = run_cmd(["docker", "exec", node, "sh", "-c", netcmds.PROBE])
+            self._tools_cache[node] = netcmds.tools_from(out) if rc == 0 else set()
+        return self._tools_cache[node]
+
+    def net_commands(self, node: str) -> list[dict]:
+        """주소·경로·이웃·게이트웨이·TTL·홉·포트 점검 명령. 컨테이너에 있는 도구만, 실제 주소로."""
+        b = self.model.bindings.get(node, {})
+        me = {"ip": b.get("ip"), "gateway": b.get("gateway"), "ifname": b.get("ifname")}
+        flows = [f for f in self.model.policy["flows"] if f.get("scope") != "nos3" and node in (f["src"], f["dst"])]
+        peers = []
+        for p in netcmds.pick_peers(node, flows):
+            peers.append({"label": self.model.label(p["node"]), "ip": self.model.bindings.get(p["node"], {}).get("ip"),
+                          "port": p["port"], "expect": p["expect"]})
+        peers = [p for p in peers if p["ip"]]
+        if not peers:
+            peers = self.sample_peers(node)   # 정책 흐름이 없는 노드(예: 공격자 호스트)도 실제 주소로 보이게
+        return netcmds.net_commands(me, peers, self.container_tools(node))
+
+    def sample_peers(self, node: str) -> list[dict]:
+        """정책 흐름이 없는 노드에 넣을 보기용 상대: 같은 구역의 실제 컨테이너 하나와 다른 사이트 하나.
+        포트는 그 상대가 받는 허용 흐름의 포트(없으면 443)를 쓴다. 붙여 넣어 바로 돌릴 수 있게 한다."""
+        me = self.model.node_by_id.get(node, {})
+        my_zone = me.get("zone")
+        my_site = self._site_of(node)
+        port_for = {}
+        for f in self.model.policy["flows"]:
+            if f["expect"] == "allow" and f.get("scope") != "nos3":
+                port_for.setdefault(f["dst"], f["port"])
+
+        def host(pred) -> dict | None:
+            for n in self.model.topo["nodes"]:
+                nid = n["id"]
+                if nid == node or nid not in self.model.bindings or n.get("role") not in ("host", "server"):
+                    continue
+                if pred(n):
+                    return {"label": self.model.label(nid), "ip": self.model.bindings[nid]["ip"],
+                            "port": port_for.get(nid, 443), "expect": "allow"}
+            return None
+
+        peers = []
+        same = host(lambda n: n.get("zone") == my_zone)        # 같은 망: 방화벽 없이 닿는다
+        other = host(lambda n: self._site_of(n["id"]) not in (my_site, None) and n.get("zone") != my_zone)
+        if same:
+            peers.append(same)
+        if other:
+            peers.append(dict(other, expect="deny"))           # 다른 사이트: 방화벽에서 끊기는 모습을 본다
+        return peers
+
+    def _site_of(self, node: str) -> str | None:
+        zone = self.model.node_by_id.get(node, {}).get("zone")
+        return next((z.get("site") for z in self.model.topo["zones"] if z["id"] == zone), None)
 
     async def node_state(self, request: web.Request) -> web.StreamResponse:
         node = request.match_info["node"]
@@ -960,6 +1101,11 @@ def main() -> int:
         web.get("/api/node/{node}", app_state.node_state),
         web.get("/api/node/{node}/commands", app_state.node_commands),
         web.get("/api/packet/{pid}", app_state.packet_detail),
+        web.get("/api/db", app_state.db_list),
+        web.get("/api/db/trace", app_state.db_trace),
+        web.get("/api/db/erd", app_state.db_erd),
+        web.post("/api/db/seed", app_state.db_seed),
+        web.get("/api/db/{node}/{table}", app_state.db_rows),
         web.post("/api/flow/{fid}", app_state.flow_one),
         web.post("/api/flows/all", app_state.flow_all),
         web.post("/api/loop/{action}", app_state.loop_ctl),

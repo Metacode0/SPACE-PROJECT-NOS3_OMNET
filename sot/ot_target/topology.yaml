@@ -46,6 +46,8 @@ nodes:
   - {id: dj-app-sw, label: 대전 업무망 스위치, role: switch, zone: dj-ent, type: DtSwitch}
   - {id: dj-data-sw, label: 대전 데이터망 스위치, role: switch, zone: dj-ent, type: DtSwitch}
   - {id: workload-driver, label: 업무 요청 단말, role: host, zone: dj-ent, realization: docker, type: RealEndpoint, function: 실험용 사용자 요청·승인 명령}
+  # ---- 적대적 공격자(보안 시험용). 대전 IT 사용자망에 심은 무단 호스트 = IT→OT 침투 발판. 지우려면 이 노드·링크(Datk)·ipam 항목만 지운다
+  - {id: atk-it, label: 공격자(IT망 침해 호스트), role: host, zone: dj-ent, realization: docker, type: RealEndpoint, function: 적대적 공격자 — 초기 침투 발판(스푸핑·주입·CCSDS 위조 시험)}
   - {id: dev-api, label: 개발 업무 서버, role: server, zone: dj-ent, realization: docker, type: RealEndpoint, function: 개발 업무·결과 등록·승인·릴리스}
   - {id: dev-objects, label: 개발 파일 저장소, role: server, zone: dj-ent, realization: docker, type: RealEndpoint, function: 입력·보고서 복제본·릴리스 객체}
   - {id: dev-db, label: 개발 DB, role: server, zone: dj-ent, realization: docker, type: RealEndpoint, function: 개발 업무 PostgreSQL}
@@ -132,6 +134,7 @@ links:
   - {id: D2, a: dj-fw.eth3, b: dj-app-sw.p0, channel: Eth1G, length_m: 100, length_source: assumed}
   - {id: D3, a: dj-fw.eth4, b: dj-data-sw.p0, channel: Eth1G, length_m: 100, length_source: assumed}
   - {id: D4, a: dj-user-sw.p1, b: workload-driver.eth0, channel: Eth1G, length_m: 30, length_source: assumed}
+  - {id: Datk, a: dj-user-sw.p2, b: atk-it.eth0, channel: Eth1G, length_m: 30, length_source: assumed, note: 공격자 노드(보안 시험용)}
   - {id: D5, a: dj-app-sw.p1, b: dev-api.eth0, channel: Eth1G, length_m: 30, length_source: assumed}
   - {id: D6, a: dj-data-sw.p1, b: dev-objects.eth0, channel: Eth1G, length_m: 30, length_source: assumed}
   - {id: D7, a: dj-data-sw.p2, b: dev-db.eth0, channel: Eth1G, length_m: 30, length_source: assumed}

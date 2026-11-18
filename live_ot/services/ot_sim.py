@@ -768,9 +768,31 @@ def manual_bias(a: list[str]) -> int:
     return 0
 
 
+def manual_nos3(a: list[str]) -> int:
+    """nos3 <COSMOS 주소> <포트> '<COSMOS 명령>': 운용자 명령을 COSMOS 명령 중계(live_ot/nos3/gsw_relay.rb)로 보낸다.
+    관제실에서 OMNeT++ 관제망을 지나 COSMOS로 가고, 거기서 CryptoLib → 우주 링크 → 위성으로 이어진다."""
+    host, port, command = a[0], int(a[1]), " ".join(a[2:])
+    if not command:
+        raise ValueError("보낼 COSMOS 명령이 없다. 예: 'CFS_RADIO TO_NOOP'")
+    with socket.create_connection((host, port), timeout=8) as s:
+        s.sendall((command + "\n").encode())
+        s.settimeout(15)
+        reply = s.makefile(encoding="utf-8").readline().strip()
+    try:
+        r = json.loads(reply)
+    except ValueError:
+        print(f"실패: 중계가 알 수 없는 답을 했다: {reply!r}")
+        return 1
+    if r.get("ok"):
+        print(f"보냄 {r.get('at', '')}: {r['sent']} (COSMOS → CryptoLib → 우주 링크 → 위성)")
+        return 0
+    print(f"거절됨: {r.get('error')}")
+    return 1
+
+
 MANUAL_COMMANDS = {"tc": manual_tc, "regs": manual_regs, "point": manual_point, "http": manual_http,
                    "send": manual_send, "listen": manual_listen, "pass": manual_pass, "udptc": manual_udptc,
-                   "udpping": manual_udpping, "bias": manual_bias}
+                   "udpping": manual_udpping, "bias": manual_bias, "nos3": manual_nos3}
 
 
 def manual(cmd: str, a: list[str]) -> int:

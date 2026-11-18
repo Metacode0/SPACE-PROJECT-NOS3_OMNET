@@ -108,6 +108,7 @@ flows:
   - {id: O4, src: jn-mcs, dst: ops-api, proto: tcp, port: 443, expect: allow, scope: ot-extension}
   - {id: O5, src: jn-mcs, dst: jn-fep, proto: tcp, port: 5100, expect: allow, scope: ot-extension, note: 포트 가정}
   - {id: O6, src: jn-fds, dst: jn-acu, proto: tcp, port: 5200, expect: allow, scope: ot-extension, note: 포트 가정}
+  - {id: O7, src: jn-mcs, dst: jn-gsw, proto: tcp, port: 7701, expect: allow, scope: ot-extension, desc: 운용자 명령이 관제실에서 NOS3 지상 SW(COSMOS) 명령 중계로 간다. 같은 관제망(L2) 안이라 방화벽 규칙은 없다}
   - {id: S1, src: jn-fep, dst: jn-sat, proto: udp, port: 8010, expect: allow, scope: space-pass, desc: 원격명령(TC) 상향. 위성이 보이고 안테나가 맞을 때만 닿는다}
   - {id: S2, src: jn-sat, dst: jn-fep, proto: udp, port: 8011, expect: allow, scope: space-pass, desc: 원격측정(TM)·비컨 하향}
   # NOS3 연계: 실제 NOS3 트래픽을 pcap에서 관측해 판정한다(scope nos3, 리허설에서는 건너뛴다)
@@ -128,3 +129,12 @@ flows:
   - {id: N10, src: test-gw, dst: test-api, proto: tcp, port: 443, expect: deny, desc: DMZ → L3 들어오는 연결 없음}
   - {id: N11, src: jn-mcs, dst: jn-sat, proto: udp, port: 8010, expect: deny, desc: 관제(L2)는 위성(L0)에 직접 닿지 않는다. FEP를 거친다}
   - {id: N12, src: jn-gsw, dst: jn-nos3, proto: udp, port: 8010, expect: deny, desc: COSMOS가 CryptoLib(보안)을 거치지 않고 위성에 직접 보내면 막힌다}
+  # ---- 공급망 우회 경로 (deny, 2026-11-18). 근거: docs/design/reviews/2026-11-18-architecture-assessment.md §4
+  - {id: N13, src: dev-api, dst: gn-egse, proto: tcp, port: 5001, expect: deny, desc: 개발기관이 제조사 입고 검사·시험을 건너뛰고 시험대 위성(EGSE)에 직접 올린다}
+  - {id: N14, src: test-api, dst: rel-gw, proto: tcp, port: 443, expect: deny, desc: 제조기관이 개발기관 승인 없이 운용기관 릴리스 창구로 넘긴다}
+  - {id: N15, src: atk-it, dst: test-gw, proto: tcp, port: 443, expect: deny, desc: 침해된 대전 PC가 제조기관 입고 창구에 위조 시험 요청을 보낸다}
+  - {id: N16, src: atk-it, dst: rel-gw, proto: tcp, port: 443, expect: deny, desc: 침해된 대전 PC가 운용기관 릴리스 창구에 위조 배포본을 넣는다}
+  - {id: N17, src: atk-it, dst: jn-gsw, proto: tcp, port: 7701, expect: deny, desc: 사무망에서 위성 관제 프로그램(COSMOS) 명령 중계에 직접 접속한다}
+  # ---- 공격자 실행 단계 (deny, 2026-11-18). SPARTA 대응: sot/ot_target/explain.yaml sparta
+  - {id: N18, src: atk-it, dst: jn-fep, proto: tcp, port: 5100, expect: deny, desc: 침해된 대전 PC가 지상국 전단 처리기(FEP)에 원격명령을 직접 넣는다}
+  - {id: N19, src: atk-it, dst: gn-tvac-plc, proto: tcp, port: 502, expect: deny, desc: 침해된 대전 PC가 제조기관 열진공 시험장 제어기(PLC)를 직접 조작한다}

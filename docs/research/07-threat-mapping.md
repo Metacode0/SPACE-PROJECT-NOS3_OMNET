@@ -18,11 +18,11 @@
 |---|---|---|
 | A1 변경 후보 배포 모델 | IA-0001.02 | Software Supply Chain |
 | A1/A4 변경 코드 실행 | IMP-0012 | Software, Firmware, or Programmable Logic Manipulation |
-| A4 자세 데이터 무결성 | IMP-0010 | 기존 매핑의 보조 분류, 최신 상세 정의 재확인 필요 |
-| T3 자원 경합 | IMP-0013 | 기존 매핑의 후보 분류, 최신 상세 정의 재확인 필요 |
+| A4 자세 데이터 무결성 | IMP-0010 | Data Manipulation · 처리 자세값 변경의 보조 분류 |
+| T3 자원 경합 | IMP-0013 | Resource Exhaustion or Contention · SB/출력 경합의 분석적 대응 |
 | 외부 센서 spoofing | EX-0014.03 | 별도 위협 모델. 이번 내부 변조 성공에 포함하지 않음 |
 
-공식 [SPARTA 목록](https://sparta.aerospace.org/technique/SPARTA) 및 [위험 점수 목록](https://sparta.aerospace.org/notional-risk-scores). 2026-12-01 확인에서는 공식 검색 색인으로 IA-0001.02와 IMP-0012의 명칭을 대조했으며, 나머지 ID의 상세 원문 전수 확인은 완료되지 않았다.
+공식 [SPARTA 목록](https://sparta.aerospace.org/technique/SPARTA) 및 [위험 점수 목록](https://sparta.aerospace.org/notional-risk-scores). 2026-12-01 확인에서는 공식 검색 색인으로 IA-0001.02와 IMP-0012의 명칭을 대조했으며, IMP-0010·IMP-0013은 추가로 공식 Impact 목록과 v4.0 변경 기록의 검색 수록 내용에서 명칭·범위를 대조했다. 개별 기법 상세 페이지의 전수 확인을 뜻하지 않는다.
 
 ## 순서
 

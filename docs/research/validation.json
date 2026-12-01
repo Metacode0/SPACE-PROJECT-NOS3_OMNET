@@ -6,5 +6,19 @@
   },
   "external_generic_adcs_patch_check": "passed against external HEAD files",
   "new_flight_runs": false,
-  "external_snapshot_bytes": "preserved including original CRLF and whitespace"
+  "external_snapshot_bytes": "preserved including original CRLF and whitespace",
+  "single_html_wiki": {
+    "offline_browser": "Chromium / file URL",
+    "checks": [
+      "embedded Korean fonts loaded",
+      "tactic navigation",
+      "full-text search",
+      "image zoom",
+      "embedded CSV download",
+      "all internal fragment targets resolve",
+      "390px viewport without page overflow",
+      "no JavaScript errors"
+    ],
+    "new_flight_runs": false
+  }
 }

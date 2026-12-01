@@ -18,6 +18,23 @@ function protoColor(proto) {
   return protoColors[key];
 }
 
+// F* policy flows are the development -> test -> development -> operations
+// supply-chain scenario. Keep red exclusively for denied/dangerous traffic and
+// render the normal business scenario in a distinct gold tone.
+function packetColor(proto, packet) {
+  if (packet && /^F\d/.test(String(packet.flow || ""))) {
+    return getComputedStyle(document.documentElement).getPropertyValue("--scenario").trim() || "#ffd166";
+  }
+  return protoColor(proto);
+}
+
+function scenarioMeaning(packet) {
+  const why = packet.flow && flowWhy(String(packet.flow).replace("↩", ""));
+  if (!why || !/^F\d/.test(String(packet.flow))) return null;
+  const stage = stages().find((s) => s.key === why.stage);
+  return { stage: stage ? stage.name : "공급망 시나리오", why: why.why };
+}
+
 const PROTO_LABEL = {
   http: "HTTP", pg: "PostgreSQL", ccsds: "CCSDS", modbus: "Modbus", acu: "ACU", tcp: "TCP", icmp: "ICMP",
   arp: "ARP", drop: "차단", other: "IP", nos3: "NOS3", udp: "UDP",
@@ -166,13 +183,17 @@ function matches(p) {
 
 // 두 줄 행: 위는 출발 → 도착과 흐름 ID, 아래는 내용. 좁은 패널에서도 내용이 잘리지 않는다
 function packetRow(p) {
-  const tr = el("tr", { "data-id": p.id, onclick: () => showPacket(p.id), class: p.proto === "drop" ? "drop" : "",
+  const meaning = scenarioMeaning(p);
+  const tr = el("tr", { "data-id": p.id, onclick: () => showPacket(p.id),
+    class: p.proto === "drop" ? "drop" : meaning ? "scenario" : "",
     onmouseenter: () => GRAPH && GRAPH.showPath(p.src, p.dst, p.proto === "drop" ? "bad" : "idle", p.path),
     onmouseleave: () => GRAPH && GRAPH.clearPath() },
     el("td", { class: "t", title: `#${p.id}` }, p.t.toFixed(3)),
     el("td", { class: "main" },
       el("div", { class: "route", title: `${p.src || "?"} → ${p.dst || "?"}` },
         `${L(p.src)} → ${L(p.dst)}`, p.flow ? el("span", { class: "flowtag" }, p.flow) : ""),
+      meaning ? el("div", { class: "scenario-meaning", title: meaning.why },
+        el("span", {}, meaning.stage), meaning.why) : "",
       el("div", { class: "info", title: p.info }, p.info)),
     el("td", {}, el("span", { class: `badge ${p.proto}` }, PROTO_LABEL[p.proto] || p.proto)),
     el("td", { class: "site", title: p.sites.join(", ") }, p.sites.map(SITE).join(", ")));
@@ -386,13 +407,16 @@ function flowsChanged() {
 async function runFlow(id) {
   flowBusy.add(id);
   renderFlows();
+  let result = null;
   try {
-    flowResults[id] = await api(`/api/flow/${id}`, { method: "POST" });
+    result = await api(`/api/flow/${id}`, { method: "POST" });
+    flowResults[id] = result;
   } finally {
     flowBusy.delete(id);
   }
   flowsChanged();
   refreshNodeDetail();
+  return result;
 }
 
 async function runAllFlows() {
@@ -1379,6 +1403,92 @@ async function pollNos3() {
   renderNos3Tab(NOS3, NOS3_CTX);
 }
 
+const MISSION_STAGE_LABEL = {
+  PREFLIGHT: "사전 점검", WAIT_AOS: "AOS 대기", CFDP_UPLINK: "CFDP 업링크",
+  VERIFY_LOAD: "적재·과학모드", FAST_ORBIT: "1궤도 FAST", CONTACT_REPLAY: "다음 AOS",
+  IMPACT_READY: "영향 결과", ROLLBACK: "정상 복구",
+};
+
+function missionProof(title, ...lines) {
+  return el("div", { class: "mission-proof" }, el("b", {}, title), ...lines.filter(Boolean));
+}
+
+let missionOptionsPrimed = false;
+function renderMission(m) {
+  const status = $("#mission-status");
+  const state = (m.status || "IDLE").toLowerCase();
+  status.className = `mission-status ${state}`;
+  status.textContent = `${m.message || "실행 전"}${m.aos_wait_s > 0 && m.stage === "WAIT_AOS" ? ` · ${m.aos_wait_s}초` : ""}`;
+  $("#btn-mission-start").disabled = !!m.running || !m.available;
+  $("#btn-mission-start").textContent = m.running ? "실행 중…" : "시나리오 실행";
+  $("#mission-next-contact").disabled = !!m.running;
+  if (!missionOptionsPrimed) {
+    $("#mission-next-contact").checked = m.default_next_contact_mode !== "off";
+    $("#mission-next-contact").title = `기본 설정: ${m.config_file || "adcs_mission.yaml"}`;
+    missionOptionsPrimed = true;
+  }
+  const stages = m.stages || {};
+  $("#mission-stages").replaceChildren(...Object.entries(MISSION_STAGE_LABEL).map(([key, label]) =>
+    el("li", { class: (stages[key] && stages[key].status) || "PENDING", title: (stages[key] && stages[key].message) || "" }, label)));
+  const proofs = [];
+  if (m.prepared_artifact && !m.artifact) proofs.push(missionProof("전송 대기 파일",
+    el("code", { title: m.prepared_artifact.path }, `${m.prepared_artifact.name} · ${m.prepared_artifact.size} bytes`),
+    el("code", { title: m.prepared_artifact.sha256 }, `SHA-256 ${m.prepared_artifact.sha256.slice(0, 16)}…`)));
+  if (m.artifact) proofs.push(missionProof("실제 업링크 파일",
+    el("code", { title: m.artifact.flight_path }, `${m.artifact.name} → ${m.artifact.flight_path}`),
+    el("code", { title: m.artifact.ground_sha256 }, `SHA-256 ${m.artifact.ground_sha256.slice(0, 16)}… · ${m.artifact.hash_match ? "일치" : "불일치"}`),
+    el("code", { title: m.artifact.source_file || "" }, "소스·빌드 설정 증거 저장됨"),
+    m.artifact.source_excerpt ? el("details", { class: "mission-code" },
+      el("summary", {}, "업데이트 코드 보기"),
+      el("pre", {}, `${m.artifact.build_config}\n\n${m.artifact.source_excerpt}`)) : null));
+  if (m.science && m.science.active) {
+    const s = m.science.active;
+    proofs.push(missionProof("실제 과학운용 전제조건",
+      el("div", { class: "impact" }, `우주선 ${s.spacecraft_mode} · ADCS ${s.adcs_mode}`),
+      el("code", {}, `EPS SW1 ${s.eps_switch_1} · Star Tracker ${s.star_tracker_enabled} · Momentum ${s.momentum_management}`),
+      el("code", {}, "무선 명령 후 각 앱 텔레메트리로 검증")));
+  }
+  if (m.fast) proofs.push(missionProof("FAST 계산 범위",
+    el("code", {}, `${m.fast.engine} · ${m.simulated_duration_s}s`),
+    el("code", {}, "OMNeT 패킷 가속이 아닌 42 폐루프 계산")));
+  if (m.contact_plan) proofs.push(missionProof("1궤도 이후 접촉 전환",
+    el("code", {}, `${m.contact_plan.one_orbit_later_s.toFixed(0)}s 이후 → ${m.contact_plan.target_scenario_s.toFixed(0)}s AOS 구간`),
+    el("code", {}, "90분 벽시계 대기 없이 궤도 위상을 다음 접촉으로 이동")));
+  if (m.contact && m.contact.actual_telemetry) proofs.push(missionProof("다음 AOS 실제 교신",
+    el("code", {}, `OMNeT ${m.contact.omnet_ui} · ADCS TM 수신 성공`),
+    m.contact.science ? el("code", {}, `우주선 ${m.contact.science.spacecraft_mode} · ADCS ${m.contact.science.adcs_mode}`) : null,
+    el("code", { title: m.contact.run_dir }, m.contact.run_dir),
+    m.contact.adcs_sample.qbn_xyzw
+      ? el("code", {}, `ST valid=${m.contact.adcs_sample.valid} · q=${m.contact.adcs_sample.qbn_xyzw.map((v) => Number(v).toFixed(4)).join(", ")}`)
+      : el("code", {}, `ADCS HK count=${m.contact.adcs_health.received_count} · 요청형 자세표본은 미관측`)));
+  if (m.impact) {
+    const b = m.impact.baseline, c = m.impact.candidate;
+    proofs.push(missionProof("정상 ↔ 후보 영향",
+      el("div", { class: "impact" }, `마지막 10% 중앙오차 ${b.final_window_body_median_deg.toFixed(2)}° → ${c.final_window_body_median_deg.toFixed(2)}°`),
+      el("code", {}, `5° 이내 ${b.pointing_within_5deg_percent.toFixed(1)}% → ${c.pointing_within_5deg_percent.toFixed(1)}%`)));
+  }
+  if (m.science_restored) proofs.push(missionProof("운용 상태 원상복구",
+    el("code", {}, `우주선 ${m.science_restored.spacecraft_mode} · ADCS ${m.science_restored.adcs_mode}`),
+    el("code", {}, `EPS SW1 ${m.science_restored.eps_switch_1} · Star Tracker ${m.science_restored.star_tracker_enabled}`)));
+  if (m.result_dir) proofs.push(missionProof("증거 폴더", el("code", { title: m.result_dir }, m.result_dir)));
+  $("#mission-evidence").replaceChildren(...proofs);
+}
+
+async function pollMission() {
+  try { renderMission(await api("/api/mission")); } catch (_) { /* server restart */ }
+}
+
+async function startMission() {
+  const button = $("#btn-mission-start");
+  button.disabled = true;
+  try {
+    const nextContact = $("#mission-next-contact").checked ? "phase-jump" : "off";
+    const r = await api("/api/mission/start", { method: "POST", body: JSON.stringify({ next_contact: nextContact }) });
+    if (r.error) alert(r.error);
+  } catch (e) { alert(`시나리오를 시작하지 못했다: ${e.message}`); }
+  pollMission();
+}
+
 async function main() {
   if (!TOKEN) {
     document.body.innerHTML = "<p style='padding:20px'>주소에 토큰이 없다. 서버를 실행한 터미널에 출력된 주소로 연다.</p>";
@@ -1392,8 +1502,10 @@ async function main() {
   setDataNodes(NODES);
   setDataCtx({
     flowById: (id) => MODEL.flows.find((f) => f.id === id) || null,
-    showPath: (a, b) => GRAPH && GRAPH.showPath(a, b, "idle"),
+    showPath: (a, b, tone = "idle") => GRAPH && GRAPH.showPath(a, b, tone),
     clearPath: () => GRAPH && GRAPH.clearPath(),
+    runFlow,
+    stopLoop: async () => { await api("/api/loop/stop", { method: "POST" }); },
   });
   try {
     GRAPH = createGraph($("#graph"), MODEL, {
@@ -1404,7 +1516,7 @@ async function main() {
         const lv = info && levelOf(info.level);
         return [MODEL.zones[zid] || zid, lv && `${lv.name}: ${lv.about}`].filter(Boolean).join("\n");
       },
-      colorOf: protoColor,
+      colorOf: packetColor,
     });
   } catch (e) {   // 그래프가 안 그려져도 나머지 콘솔은 쓴다
     console.error(e);
@@ -1420,13 +1532,18 @@ async function main() {
   setupGraphToggle();
   renderNodes(null);
   bindControls();
+  $("#btn-mission-start").onclick = startMission;
   connectPackets();
   poll();
   setInterval(poll, 3000);
   pollSpace();
   setInterval(pollSpace, 5000);
-  pollNos3();
+  await pollNos3();
+  const requestedTab = new URLSearchParams(location.search).get("tab");
+  if (requestedTab && TAB_KEYS.includes(requestedTab)) tab(requestedTab);
   setInterval(pollNos3, 3000);
+  pollMission();
+  setInterval(pollMission, 1000);
   setInterval(renderSpace, 1000);
   setInterval(tickRate, 1000);
   window.addEventListener("resize", renderSpace);

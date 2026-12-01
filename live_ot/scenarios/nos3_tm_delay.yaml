@@ -1,0 +1,28 @@
+# Isolate telemetry queueing: no antenna bias and no forced LOS.
+cfdp:
+  class: 2
+  timeout_s: 300
+
+experiment:
+  interval_ticks: 10      # 100 ms wall-clock interval; 100/500/1000 packets/s
+  bursts: [10, 50, 100]   # 100, 500, 1000 generated HK packets/s
+  samples_per_condition: 3
+  probe_timeout_s: 30
+  settle_s: 1
+  recovery_s: 2
+
+module:
+  app_name: ATTACK
+  baseline_filename: /cf/attack.so
+  # Current cFE image uses all 32 app slots before reaching ATTACK in the startup file.
+  # SAMPLE is restored after the test; this makes the original runtime state exact.
+  slot_provider:
+    app_name: SAMPLE
+    entry_point: SAMPLE_AppMain
+    filename: /cf/sample.so
+    stack_size: 32768
+    priority: 71
+
+acceptance:
+  max_command_errors: 0
+  require_response_per_condition: true

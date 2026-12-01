@@ -1,0 +1,122 @@
+{
+  "docker_image_id": "sha256:a10f815dd0074888efa1164daf41c1c9a736cdf2767e7b8c545c11a286c9b5fa",
+  "case_count": 14,
+  "telemetry_files_unchanged_sha256": {
+    "telemetry.json": "2e87169b2a2dbe6f4a1150b4781bb6f637908b9f5b4a95dd6f55576bdd3c0687",
+    "telemetry.csv": "0f70d7533018395662d3967d54722967f7d58e8f82af3ca80dbc7909e2e93c72"
+  },
+  "module_hashes": {
+    "r1-b0-d1": {
+      "generic_adcs.so": "f28a1b34998602805320949bdacf8e4cd3a491bd44dd147196574312165cf0b5",
+      "adcs-trusted.so": "f28a1b34998602805320949bdacf8e4cd3a491bd44dd147196574312165cf0b5",
+      "adcs_guard.so": "6f31562559a98b383559248dab84bc1e437c65d78d681dbc90fa129f754d7246",
+      "42-observed": "0068a0e5220bf036bd5a4ed959bf670ff9d542fe96743d3cd3e9b1594816cb26"
+    },
+    "r1-b5-d0": {
+      "generic_adcs.so": "00028b52d40f4de53e5e1d8b36ab02f185855ecb26c0c78f5ade194e09df6449",
+      "adcs-trusted.so": "f28a1b34998602805320949bdacf8e4cd3a491bd44dd147196574312165cf0b5",
+      "adcs_guard.so": "6f31562559a98b383559248dab84bc1e437c65d78d681dbc90fa129f754d7246",
+      "42-observed": "0068a0e5220bf036bd5a4ed959bf670ff9d542fe96743d3cd3e9b1594816cb26"
+    },
+    "r1-b5-d1": {
+      "generic_adcs.so": "00028b52d40f4de53e5e1d8b36ab02f185855ecb26c0c78f5ade194e09df6449",
+      "adcs-trusted.so": "f28a1b34998602805320949bdacf8e4cd3a491bd44dd147196574312165cf0b5",
+      "adcs_guard.so": "6f31562559a98b383559248dab84bc1e437c65d78d681dbc90fa129f754d7246",
+      "42-observed": "0068a0e5220bf036bd5a4ed959bf670ff9d542fe96743d3cd3e9b1594816cb26"
+    },
+    "r1-b15-d0": {
+      "generic_adcs.so": "49dca4441875cde69ba1273ae56b09c1b8952542e266012b29379b4be226d021",
+      "adcs-trusted.so": "f28a1b34998602805320949bdacf8e4cd3a491bd44dd147196574312165cf0b5",
+      "adcs_guard.so": "6f31562559a98b383559248dab84bc1e437c65d78d681dbc90fa129f754d7246",
+      "42-observed": "0068a0e5220bf036bd5a4ed959bf670ff9d542fe96743d3cd3e9b1594816cb26"
+    },
+    "r1-b15-d1": {
+      "generic_adcs.so": "49dca4441875cde69ba1273ae56b09c1b8952542e266012b29379b4be226d021",
+      "adcs-trusted.so": "f28a1b34998602805320949bdacf8e4cd3a491bd44dd147196574312165cf0b5",
+      "adcs_guard.so": "6f31562559a98b383559248dab84bc1e437c65d78d681dbc90fa129f754d7246",
+      "42-observed": "0068a0e5220bf036bd5a4ed959bf670ff9d542fe96743d3cd3e9b1594816cb26"
+    },
+    "r1-b30-d0": {
+      "generic_adcs.so": "9bca33c2c4283f041ce38f33df5911de82af9a261826baba86cacaa0d690cc8d",
+      "adcs-trusted.so": "f28a1b34998602805320949bdacf8e4cd3a491bd44dd147196574312165cf0b5",
+      "adcs_guard.so": "6f31562559a98b383559248dab84bc1e437c65d78d681dbc90fa129f754d7246",
+      "42-observed": "0068a0e5220bf036bd5a4ed959bf670ff9d542fe96743d3cd3e9b1594816cb26"
+    },
+    "r1-b30-d1": {
+      "generic_adcs.so": "9bca33c2c4283f041ce38f33df5911de82af9a261826baba86cacaa0d690cc8d",
+      "adcs-trusted.so": "f28a1b34998602805320949bdacf8e4cd3a491bd44dd147196574312165cf0b5",
+      "adcs_guard.so": "6f31562559a98b383559248dab84bc1e437c65d78d681dbc90fa129f754d7246",
+      "42-observed": "0068a0e5220bf036bd5a4ed959bf670ff9d542fe96743d3cd3e9b1594816cb26"
+    },
+    "r2-b0-d1": {
+      "generic_adcs.so": "f28a1b34998602805320949bdacf8e4cd3a491bd44dd147196574312165cf0b5",
+      "adcs-trusted.so": "f28a1b34998602805320949bdacf8e4cd3a491bd44dd147196574312165cf0b5",
+      "adcs_guard.so": "6f31562559a98b383559248dab84bc1e437c65d78d681dbc90fa129f754d7246",
+      "42-observed": "0068a0e5220bf036bd5a4ed959bf670ff9d542fe96743d3cd3e9b1594816cb26"
+    },
+    "r2-b5-d0": {
+      "generic_adcs.so": "00028b52d40f4de53e5e1d8b36ab02f185855ecb26c0c78f5ade194e09df6449",
+      "adcs-trusted.so": "f28a1b34998602805320949bdacf8e4cd3a491bd44dd147196574312165cf0b5",
+      "adcs_guard.so": "6f31562559a98b383559248dab84bc1e437c65d78d681dbc90fa129f754d7246",
+      "42-observed": "0068a0e5220bf036bd5a4ed959bf670ff9d542fe96743d3cd3e9b1594816cb26"
+    },
+    "r2-b5-d1": {
+      "generic_adcs.so": "00028b52d40f4de53e5e1d8b36ab02f185855ecb26c0c78f5ade194e09df6449",
+      "adcs-trusted.so": "f28a1b34998602805320949bdacf8e4cd3a491bd44dd147196574312165cf0b5",
+      "adcs_guard.so": "6f31562559a98b383559248dab84bc1e437c65d78d681dbc90fa129f754d7246",
+      "42-observed": "0068a0e5220bf036bd5a4ed959bf670ff9d542fe96743d3cd3e9b1594816cb26"
+    },
+    "r2-b15-d0": {
+      "generic_adcs.so": "49dca4441875cde69ba1273ae56b09c1b8952542e266012b29379b4be226d021",
+      "adcs-trusted.so": "f28a1b34998602805320949bdacf8e4cd3a491bd44dd147196574312165cf0b5",
+      "adcs_guard.so": "6f31562559a98b383559248dab84bc1e437c65d78d681dbc90fa129f754d7246",
+      "42-observed": "0068a0e5220bf036bd5a4ed959bf670ff9d542fe96743d3cd3e9b1594816cb26"
+    },
+    "r2-b15-d1": {
+      "generic_adcs.so": "49dca4441875cde69ba1273ae56b09c1b8952542e266012b29379b4be226d021",
+      "adcs-trusted.so": "f28a1b34998602805320949bdacf8e4cd3a491bd44dd147196574312165cf0b5",
+      "adcs_guard.so": "6f31562559a98b383559248dab84bc1e437c65d78d681dbc90fa129f754d7246",
+      "42-observed": "0068a0e5220bf036bd5a4ed959bf670ff9d542fe96743d3cd3e9b1594816cb26"
+    },
+    "r2-b30-d0": {
+      "generic_adcs.so": "9bca33c2c4283f041ce38f33df5911de82af9a261826baba86cacaa0d690cc8d",
+      "adcs-trusted.so": "f28a1b34998602805320949bdacf8e4cd3a491bd44dd147196574312165cf0b5",
+      "adcs_guard.so": "6f31562559a98b383559248dab84bc1e437c65d78d681dbc90fa129f754d7246",
+      "42-observed": "0068a0e5220bf036bd5a4ed959bf670ff9d542fe96743d3cd3e9b1594816cb26"
+    },
+    "r2-b30-d1": {
+      "generic_adcs.so": "9bca33c2c4283f041ce38f33df5911de82af9a261826baba86cacaa0d690cc8d",
+      "adcs-trusted.so": "f28a1b34998602805320949bdacf8e4cd3a491bd44dd147196574312165cf0b5",
+      "adcs_guard.so": "6f31562559a98b383559248dab84bc1e437c65d78d681dbc90fa129f754d7246",
+      "42-observed": "0068a0e5220bf036bd5a4ed959bf670ff9d542fe96743d3cd3e9b1594816cb26"
+    }
+  },
+  "source_hashes": {
+    "live_ot/scenarios/closed_loop/report.py": "11824e975f43ea26fc418bf38fdaca932493e865b600415f1549602998ad48c6",
+    "live_ot/scenarios/closed_loop/matrix.py": "415cb02c38473c144284a71704d4b972fae22adbc8cfdbfb6d53319777545996",
+    "live_ot/scenarios/closed_loop/deliver.py": "b017d25c0c07b2cf13eda431a0a2cdc632f15446404b1b894e45e7b30b2ff067",
+    "live_ot/scenarios/closed_loop/observe.c": "50d2c619bf44310f2db8dcb473739f40850740c6d4fa8828e62a87e58a4cd39c",
+    "live_ot/scenarios/closed_loop/resume.py": "da13be1f1b857384e3280b89c853e9307b1d02405a127b08d9479eac208bd9f3",
+    "live_ot/scenarios/closed_loop/build.py": "c5f3d574e6f0c616cf06aa582828f73c31cf9824bccd4e1eda62d6ffb7f2e4ea",
+    "live_ot/scenarios/closed_loop/run.py": "0105f93b8f55fdd6d52d74dcc5f60069c42cc426b79de303d94983d86a5c449f",
+    "live_ot/scenarios/onboard_activation/physical_table.py": "8199544606ee1049f83525198926a47b7fe414060a80bf8c50859474425cd108",
+    "live_ot/scenarios/onboard_activation/report_tm_file.py": "cbbe88d233b0b5d7fc2ed14b2767ddd58e85ba052d612109d6d5f9abb1ff12d7",
+    "live_ot/scenarios/onboard_activation/run_tm_file.py": "efaa72d48aaf998e9c654b237c81e3f9ea698bdf811faaeebd85fa075868dea4",
+    "live_ot/scenarios/onboard_activation/policy.h": "06dd4a1628419edaed1483935dbdabcde221376f539d7905140e57fddeac8490",
+    "live_ot/scenarios/onboard_activation/run_fixture.py": "8bb5233c9b3ab426033a061c9b0cb546c2ddd0f32f29305f1ae501172138546f",
+    "live_ot/scenarios/onboard_activation/test_policy.c": "bbe70b8dc4fe482b998b0a489ae001334430573f844630f578602afbca6c9e5d",
+    "live_ot/scenarios/onboard_activation/run_tm_matrix.py": "088c71304ef22a6bdcd8498ebc91a1a5cd2dcd48b6af67065da33f19a73cef0c",
+    "live_ot/scenarios/onboard_activation/capture_udp.py": "0a44a1d292e0a7099ac9aa0ceafa13a18d6d3d3650414e76e8ac883686973b6b",
+    "live_ot/scenarios/onboard_activation/science_gate.h": "a5b38677068b758b82cf46be10421e518cb353077745d4b01e6afb1a546382f6",
+    "live_ot/scenarios/onboard_activation/onboard_trigger_app.c": "78c59766a5afb5a0f79e34b2b9b52da6f5c5817d38d0f22eb9320d44a03b75fd",
+    "live_ot/scenarios/onboard_activation/fixture.c": "ae344a37abac4e89bf4dd6b49b563083d35a64568625f6f41f999f4a2c920730",
+    "live_ot/scenarios/onboard_activation/tm_file_fixture.c": "17f80612c22b639b12f6f891384b50f8bc0edb316578bcc6665db5f90f15bf67",
+    "live_ot/scenarios/onboard_activation/summarize.py": "fdf4da5acff74022bdf0ccee2e5b9e9f22a353daeba6ef55281170ba01bb3cee",
+    "live_ot/scenarios/onboard_activation/build.py": "95b5460460c89f9984b284f1f6f307eda8c3f48027f469297256c8afb43150a4",
+    "live_ot/scenarios/onboard_activation/finalize.py": "525b4bc1811611b860da78dc1e3ca3cf4a16740948bd66c4bf26faa9bbe7302a",
+    "live_ot/scenarios/onboard_activation/plot_comparison.py": "22eacf9ce90e9807363c38a25f1c5aec485e7e9d4b49c4d0dd84261f7c924f36",
+    "live_ot/scenarios/onboard_activation/run_adcs_matrix.py": "0e1af3ae68bf1ee9016a78c222bb3026f1be55a05854d69275b1c75f68fe7be8"
+  },
+  "metric_tests": "tests/live/test_closed_loop_metrics.py: 2 passed",
+  "time_mode": "NOS3 1x, separate containers, three cases concurrently"
+}

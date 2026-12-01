@@ -41,6 +41,7 @@
   --p-nos3: #ff8fd0;
   --p-other: #8a99ab;
   --p-drop: #ff3838;
+  --scenario: #ffd166;    /* 개발 → 시험 → 운용 공급망 패킷 */
 
   --grid: #16222f;        /* 그래프 바닥 점 */
   --site: rgba(15, 25, 36, .82);
@@ -84,6 +85,7 @@
   --p-nos3: #b3267c;
   --p-other: #6e7781;
   --p-drop: #c0271b;
+  --scenario: #9a6700;
   --grid: #d5dce4;
   --site: rgba(255, 255, 255, .8);
   --zone: rgba(242, 245, 248, .85);
@@ -272,6 +274,7 @@ button.kpi:hover { background: var(--hover); }
 .lg.ot { background: var(--p-ot); }
 .lg.nos3 { background: var(--p-nos3); }
 .lg.other { background: var(--p-other); }
+.lg.scenario { background: var(--scenario); height: 5px; box-shadow: 0 0 3px color-mix(in srgb, var(--scenario) 70%, transparent); }
 .lg.docker { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
 .lg.drops { width: auto; height: auto; padding: 0 4px; border-radius: 7px; background: var(--bad); color: #fff; font: 600 10px/14px var(--sans); font-style: normal; }
 
@@ -344,6 +347,7 @@ button.kpi:hover { background: var(--hover); }
 .g-world[data-tone="ok"] { --tone: var(--ok); }
 .g-world[data-tone="bad"] { --tone: var(--bad); }
 .g-world[data-tone="idle"] { --tone: var(--accent); }
+.g-world[data-tone="scenario"] { --tone: var(--scenario); }
 @keyframes march { to { stroke-dashoffset: -13; } }
 
 /* 처음 한 번: 구역, 노드, 링크 순으로 깊이를 따라 나타난다 */
@@ -449,6 +453,11 @@ button.kpi:hover { background: var(--hover); }
 .pkt-table tr.drop td { background: color-mix(in srgb, var(--bad) 12%, transparent); }
 .pkt-table tr.drop td.main .route { color: var(--bad); }
 .pkt-table tr.drop.sel td { background: color-mix(in srgb, var(--bad) 24%, transparent); }
+.pkt-table tr.scenario td { background: color-mix(in srgb, var(--scenario) 7%, transparent); }
+.pkt-table tr.scenario td.main .route { color: var(--scenario); }
+.scenario-meaning { display: flex; gap: 6px; align-items: baseline; color: var(--ink); font-weight: 600; }
+.scenario-meaning span { flex: none; padding: 0 5px; border-radius: 3px; color: var(--scenario);
+  background: color-mix(in srgb, var(--scenario) 13%, transparent); font-size: 10.5px; }
 .pkt-facts { display: grid; grid-template-columns: auto 1fr; gap: 1px 12px; margin: 0 0 6px; font-size: 12px; }
 .pkt-facts dt { color: var(--steel); }
 .pkt-facts dd { margin: 0; font-variant-numeric: tabular-nums; }
@@ -588,6 +597,31 @@ button.kpi:hover { background: var(--hover); }
 .nos3-output-head.ok { color: var(--ok); }
 .nos3-output-head.bad { color: var(--bad); }
 .nos3-output pre { margin: 0; max-height: 220px; overflow: auto; padding: 8px 10px; font: 12px/1.45 var(--mono); background: var(--term); color: var(--term-text); white-space: pre-wrap; }
+.mission-demo { margin: 10px 0 14px; padding: 11px 12px; border: 1px solid var(--rule); border-radius: 8px; background: var(--raise); }
+.mission-head { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+.mission-head h3 { margin: 0 0 3px; }
+.mission-head p { margin: 0; color: var(--steel); font-size: 12px; }
+.mission-run-controls { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; font-size: 11.5px; color: var(--steel); }
+.mission-run-controls label { white-space: nowrap; cursor: pointer; }
+.mission-run-controls input { vertical-align: -1px; }
+.mission-status { margin: 10px 0 7px; padding: 6px 9px; border-left: 3px solid var(--steel); background: var(--panel); font-size: 12.5px; }
+.mission-status.running { border-color: var(--warn); color: var(--warn); }
+.mission-status.complete { border-color: var(--ok); color: var(--ok); }
+.mission-status.fail { border-color: var(--bad); color: var(--bad); }
+.mission-stages { display: grid; grid-template-columns: repeat(8, minmax(74px, 1fr)); gap: 4px; margin: 0; padding: 0; list-style: none; }
+.mission-stages li { min-width: 0; padding: 5px 4px; border: 1px solid var(--rule); border-radius: 5px; text-align: center; color: var(--steel); font-size: 10.5px; }
+.mission-stages li.RUNNING { border-color: var(--warn); color: var(--warn); }
+.mission-stages li.COMPLETE { border-color: var(--ok); color: var(--ok); }
+.mission-stages li.FAIL { border-color: var(--bad); color: var(--bad); }
+.mission-stages li.SKIPPED { border-style: dashed; color: var(--steel); }
+.mission-evidence { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 6px; margin-top: 8px; }
+.mission-proof { padding: 7px 9px; border: 1px solid var(--rule); border-radius: 5px; background: var(--panel); font-size: 11.5px; }
+.mission-proof b { display: block; margin-bottom: 3px; color: var(--ink); }
+.mission-proof code { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--steel); }
+.mission-proof .impact { color: var(--bad); font-size: 15px; font-weight: 700; }
+.mission-code { margin-top: 5px; }
+.mission-code summary { cursor: pointer; color: var(--accent); }
+.mission-code pre { max-height: 230px; overflow: auto; margin: 5px 0 0; padding: 7px; background: var(--term); color: var(--term-text); font: 11px/1.4 var(--mono); white-space: pre; }
 
 /* ---------------------------------------------------------------- 캡처 */
 .ws-table { margin-top: 10px; }
@@ -609,6 +643,7 @@ body.panel-mode .pkt-table td { max-width: 260px; }
 @media (max-width: 900px) {
   .bar > * { border-right: none; padding-right: 0; margin-right: 16px; }
   .kpi { padding: 6px 12px 6px 10px; }
+  .mission-stages { grid-template-columns: repeat(2, minmax(110px, 1fr)); }
 }
 @media (max-width: 520px) {
   .pkt-table th:nth-child(4), .pkt-table td.site { display: none; }   /* 관측점은 상세에서 본다 */
@@ -756,6 +791,7 @@ abbr.term { text-decoration: underline dotted color-mix(in srgb, var(--accent) 7
 /* ---------------------------------------------------------------- 데이터 탭 */
 .wf-list { display: grid; gap: 6px; }
 .wf { border: 1px solid var(--rule); border-radius: 8px; background: var(--raise); }
+.wf.playing { border-color: var(--scenario); box-shadow: 0 0 0 1px color-mix(in srgb, var(--scenario) 25%, transparent); }
 .wf summary { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 8px 12px; cursor: pointer; }
 .wf-what { flex: 1 1 200px; color: var(--steel); font-size: 12px; min-width: 0; }
 .wf-path { display: inline-flex; align-items: center; gap: 4px; }
@@ -776,6 +812,22 @@ abbr.term { text-decoration: underline dotted color-mix(in srgb, var(--accent) 7
 .wf-steps .site { justify-self: start; }
 .wf-step { font-weight: 700; }
 .wf-detail { color: var(--steel); }
+.wf-play { margin: 0 12px 8px; padding: 8px 10px; border: 1px solid var(--rule); border-radius: 6px; background: var(--panel); }
+.wf-play-head { display: flex; align-items: center; gap: 10px; }
+.wf-play-head .muted { flex: 1; }
+.wf-progress { height: 5px; margin: 7px 0 4px; overflow: hidden; border-radius: 3px; background: var(--rule); }
+.wf-progress i { display: block; height: 100%; background: var(--scenario); transition: width .25s ease; }
+.wf-play p { margin: 5px 0 0; color: var(--steel); }
+.wf-play-results { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 6px; }
+.wf-play-results span { padding: 1px 5px; border-radius: 3px; font: 600 10.5px/16px var(--mono); }
+.wf-play-results .ok { color: var(--ok); background: color-mix(in srgb, var(--ok) 12%, transparent); }
+.wf-play-results .fail { color: var(--bad); background: color-mix(in srgb, var(--bad) 12%, transparent); }
+.wf-play-results .skip { color: var(--faint); background: var(--raise); }
+.wf-play .complete, .wf-play .staged { color: var(--ok); }
+.wf-play .rejected { color: var(--warn); }
+.bad-text { color: var(--bad); }
+.wf-steps li.current { background: color-mix(in srgb, var(--scenario) 15%, transparent); outline: 1px solid var(--scenario); }
+.wf-steps li.done { opacity: .72; }
 .db-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; margin-bottom: 8px; }
 .db-card { display: grid; gap: 2px; text-align: left; padding: 9px 12px; border-radius: 8px; }
 .db-card.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--raise)); }

@@ -2,6 +2,10 @@
 
 실행 중인 live_ot(컨테이너 24개 + Qtenv)에서 직접 해 보는 실험이다. 명령은 저장소 루트에서 실행하고, 결과는 세 곳에서 확인한다.
 
+ADCS 후보 파일의 실제 CFDP 업링크, 1궤도 FAST 영향 계산과 다음 AOS 접촉 재현은 [ADCS 업데이트와 1궤도 영향 시나리오 사용설명서](ADCS_MISSION_DEMO_GUIDE.ko.md)를 따른다.
+
+공격 단계, 사용 도구, 실제 셸 명령, 삽입 코드, 결과와 보안 평가는 [NOS3·OMNeT++ 비행 소프트웨어 업데이트 공격 CTF Write-up](ADCS_TM_DELAY_CTF_WRITEUP.ko.md)에 정리했다. 선배 브랜치와 병합할 때는 [ADCS 업데이트·텔레메트리 과부하 병합 가이드](ADCS_TM_DELAY_MERGE_GUIDE.ko.md)를 따른다.
+
 - **웹 콘솔**(`./console/run.sh`가 출력한 주소): 패킷 탭(계층별 해석), NOS3 연계 탭, 노드 탭의 [트래픽], 상태 탭
 - **Qtenv**: 링크 위 화살표, 방화벽 위 허용·차단 수, 지상국 안테나 지향각·위성 앙각
 - **방화벽 차단 로그**: `live_ot/results/<실행>/*-drops.csv`(가장 최근 실행은 `live_ot/results/LATEST`)

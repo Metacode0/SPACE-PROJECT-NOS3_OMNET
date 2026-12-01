@@ -8,9 +8,9 @@ from __future__ import annotations
 
 import json
 import subprocess
-from typing import Callable
+from typing import Callable, Tuple
 
-Run = Callable[..., tuple[int, str]]   # (argv, stdin=None) → (종료 코드, 출력)
+Run = Callable[..., Tuple[int, str]]   # (argv, stdin=None) → (종료 코드, 출력)
 
 PSQL = ["psql", "-X", "-U", "postgres", "-d", "postgres", "-At", "-v", "ON_ERROR_STOP=1"]
 ROW_LIMIT = 50

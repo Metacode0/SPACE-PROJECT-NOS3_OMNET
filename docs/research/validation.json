@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-01",
+  "tests_live": {
+    "passed": 57,
+    "seconds": 6.67
+  },
+  "external_generic_adcs_patch_check": "passed against external HEAD files",
+  "new_flight_runs": false,
+  "external_snapshot_bytes": "preserved including original CRLF and whitespace"
+}

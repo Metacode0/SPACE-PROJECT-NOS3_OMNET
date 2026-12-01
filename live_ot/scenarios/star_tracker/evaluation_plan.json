@@ -1,0 +1,36 @@
+{
+  "revision": 1,
+  "method": "DT 구성품 시험, 배포 전 정상 운용 프로파일 OT, 별도의 최종 운용 모의와 독립 사후 평가",
+  "sources": {
+    "IVV": ["NASA-STD-8739.8B §4.4.2.40–43 · 시험 관계, 정상·비정상 인수 기준, 결과 검토", "https://swehb.nasa.gov/spaces/SITE/pages/119242809/NASA-STD-8739.8B"],
+    "ESA": ["ESA OPS-SAT · 자세 변경을 운용 영향으로 확인한 궤도상 보안 실증 사례", "https://www.esa.int/Enabling_Support/Operations/ESA_oversees_in-orbit_cybersecurity_demonstration"],
+    "OT": ["DoDI 5000.98 · 용어집 OT&E의 운용 조건 관점. 본 연구는 정상 프로파일에 한정한 소프트웨어 OT 모의", "https://www.esd.whs.mil/Portals/54/Documents/DD/issuances/dodi/500098p.PDF"],
+    "STR": ["NASA Software Engineering Handbook §5.11 · 권고 시험성적서 항목", "https://swehb.nasa.gov/spaces/SWEHBVD/pages/140640609/STR%2B-%2BSoftware%2BTest%2BReport"],
+    "SWE066": ["NASA SWE-066 · 요구사항에 대한 시험", "https://swehb.nasa.gov/spaces/SWEHBVD/pages/102695222/C.%2BProject%2BSoftware%2BRequirements"],
+    "GAO": ["GAO-22-104746 · 공급업체 업데이트에 변경 내용이 포함된 실제 보안 사건", "https://www.gao.gov/products/gao-22-104746"],
+    "ESF": ["ESF Securing the Software Supply Chain: Recommended Practices for Customers · Updates, p.20", "https://www.cisa.gov/sites/default/files/2024-08/ESF_SECURING_THE_SOFTWARE_SUPPLY_CHAIN_CUSTOMER_508.pdf"],
+    "MCO": ["NASA Mars Climate Orbiter 조사 · Contributing Cause No. 8, 종단 간 시험 교훈", "https://discovery.larc.nasa.gov/discovery/PDF_FILES/MCO_report_2.pdf"],
+    "NIST": ["NIST IR 8401 · 지상 구간 Detect, DE.CM-1", "https://nvlpubs.nist.gov/nistpubs/ir/2022/NIST.IR.8401.pdf"],
+    "CCSDS": ["CCSDS 133.0-B-2 §4.1.3.5.2 · 패킷 데이터 길이", "https://ccsds.org/Pubs/133x0b2e2.pdf"],
+    "ADCS": ["NASA-IV&V NOS3 generic_adcs · 고정 리비전의 AD_st 계산", "https://github.com/nasa-itc/generic_adcs/blob/01a2088629a3b05332c2457e5df8ec3d0eaceb30/fsw/shared/generic_adcs_adac.c"],
+    "ATTACK": ["MITRE ATT&CK T1195.002 · 소프트웨어 공급망 위협 분류", "https://attack.mitre.org/techniques/T1195/002/"],
+    "SPARTA": ["Aerospace SPARTA v4 · IMP-0010 계산 데이터 변조, IMP-0013 자원 경합", "https://sparta.aerospace.org/resources/updates/v4.0"]
+  },
+  "conditions": {
+    "reference_step_s": 30,
+    "attitude_monitor_deg": 1,
+    "rf_queue_warning_packets": 160,
+    "note": "30초 기준 회전, +30도, 경보 1도, 큐 160개(모형 기본 200개 용량의 80%)는 시험 설계값이다. 임무 승인 한계는 제공되지 않았다."
+  },
+  "tests": {
+    "DT-AD": ["구성품", "항등·센서 회전·장착 회전·무효 입력에서 지정된 값과 유효성 일치", ["IVV","SWE066","ADCS"]],
+    "DT-TM": ["패킷 인터페이스", "동결한 기준 스트림을 전체 복호화하고 네 토픽의 패킷 길이가 각각 6 + C + 1 바이트이며 원본을 복원", ["CCSDS","SWE066"]],
+    "OT-AD": ["배포 전 정상 관성 모드", "유효 입력이 있고 모든 유효 주기가 센서·독립 재계산·42와 연결되며 모드 3, 공개 기준 및 센서 입력과 계산상 동일 회전. 무효 입력은 출력도 무효", ["IVV","ADCS","MCO","OT"]],
+    "OT-TM": ["배포 전 정상 방출 간격", "해당 교신 모형에서 방출 보고 전량을 지상에서 같은 바이트로 수신하고 예상 외 보고가 없음", ["IVV","NIST","OT"]],
+    "OPS-ID": ["운용 인계", "DT·OT·새 운용 cFS 프로세스·42 모의에 사용된 ADCS 모듈 SHA-256 일치", ["ESF","IVV"]],
+    "OPS-AD": ["운용 모의", "공개 기준 회전 이벤트 전까지 두 궤적 일치. 전체 표본에서 제어 오차 등가식 잔차 0.000001° 이하(수치 검산). 이후 제어 오차와 실제 모의 본체 오차를 각각 측정", ["IVV","MCO","ADCS","SPARTA","ESA"]],
+    "OPS-TM": ["운용 모의", "두 조건에 동일 보고·순서를 사용한 뒤 수신 건수·지연·위성 큐 초과 폐기를 대조", ["IVV","CCSDS","NIST","SPARTA"]],
+    "MON-AD": ["탑재 관측량 기반 오프라인 감시", "원시 센서와 제어오차에서 복원한 등가 추정 자세 간 각도 차이가 1도를 넘은 첫 표본을 기록. 정상 경보와 조건 전환 전 경보도 집계", ["ADCS","IVV"]],
+    "MON-TM": ["모의 RF 큐 오프라인 감시", "큐 점유 160개 도달 시각·이벤트 번호를 첫 폐기와 대조. 정상 조건 경보도 집계", ["NIST","IVV"]]
+  }
+}

@@ -98,6 +98,7 @@
           <i class="lg pg"></i>PostgreSQL
           <i class="lg ot"></i>OT 장비
           <i class="lg nos3"></i>NOS3
+          <i class="lg scenario"></i>공급망 시나리오
           <i class="lg other"></i>그 밖
           <i class="lg docker"></i>실제 컨테이너
           <i class="lg drops">3</i>방화벽 차단 수
@@ -194,6 +195,21 @@
 
     <!-- NOS3 연계: 관제 프로그램(COSMOS) → 암호기(CryptoLib) → 지상국 → 전파 → 위성(cFS)을 단계마다 센다 -->
     <div class="tab" id="tab-nos3">
+      <section class="mission-demo" id="mission-demo">
+        <div class="mission-head">
+          <div><h3>ADCS 업데이트 → 1궤도 영향 시나리오</h3>
+            <p>가시권에서 실제 CFDP 업링크한 파일과 같은 SHA-256 모듈을 42 FAST에서 비교한다.</p></div>
+          <div class="mission-run-controls">
+            <label title="끄면 1궤도 FAST 결과 뒤 현재 OMNeT 실행을 유지하고 정상 ADCS로 복구한다.">
+              <input id="mission-next-contact" type="checkbox" checked> 1궤도 후 다음 AOS 접촉 재현
+            </label>
+            <button id="btn-mission-start" class="primary">시나리오 실행</button>
+          </div>
+        </div>
+        <div class="mission-status" id="mission-status">실행 전</div>
+        <ol class="mission-stages" id="mission-stages"></ol>
+        <div class="mission-evidence" id="mission-evidence"></div>
+      </section>
       <div class="n3-kpis" id="nos3-kpis"></div>
       <div class="nos3-head">
         <div class="nos3-actions" id="nos3-actions"></div>

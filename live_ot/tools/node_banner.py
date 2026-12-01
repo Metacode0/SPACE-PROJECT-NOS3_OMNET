@@ -3,6 +3,8 @@
 
     node_banner.py NODE      (웹 콘솔이 셸을 열 때 부른다)
 """
+from __future__ import annotations
+
 import json
 import sys
 from pathlib import Path

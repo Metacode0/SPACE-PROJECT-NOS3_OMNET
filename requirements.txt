@@ -6,3 +6,6 @@ aiohttp>=3.9
 pytest>=8.0
 # 선택: draw.io 구조도 PNG 렌더링(tools/gen/render_drawio.py)
 # playwright>=1.40
+
+# Star Tracker 하향링크의 지상 수신 PCAP 판독
+scapy>=2.5

@@ -41,6 +41,7 @@ from pathlib import Path
 import networkx as nx
 import yaml
 from aiohttp import WSMsgType, web
+from aiohttp.client_exceptions import ClientConnectionResetError
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent
@@ -70,6 +71,7 @@ SIM_IDLE_S = 10           # 시뮬레이션이 돌고 있는데 이만큼 새 pc
 NOS3_SEEN_WINDOW_S = 120  # NOS3 흐름: 이 안(시뮬레이션 초)에 관측점에서 보였으면 통과
 SPACE_MARGIN_DEG = 1      # 우주 흐름: 앙각이 차폐각 + 이만큼 위일 때만 판정한다(flows.py와 같다)
 NOS3_OUTPUT_MAX = 4000
+MISSION_DURATION_S = 5739.0       # 550 km circular-orbit approximation used by the demonstrator
 PORT_PROTOS = ("tcp", "udp", "http", "pg", "ccsds", "modbus", "acu", "nos3")   # 포트가 있는 프로토콜. 흐름 ID를 붙인다
 ICMP_INFO = {8: "ping 요청", 0: "ping 응답"}
 DROP_PROTO_NAME = {"6": "TCP", "17": "UDP", "1": "ICMP"}               # 차단 로그의 IP 프로토콜 번호
@@ -124,7 +126,18 @@ def endpoint_node(ref: str) -> str:
 
 def display_path(path: Path) -> str:
     """저장소 안이면 저장소 기준 상대 경로로 보인다."""
-    return str(path.relative_to(REPO)) if path.is_relative_to(REPO) else str(path)
+    # Path.is_relative_to() was added in Python 3.9; NOS3's host image uses
+    # Python 3.8, so use relative_to() as the membership test as well.
+    try:
+        return str(path.relative_to(REPO))
+    except ValueError:
+        return str(path)
+
+
+async def to_thread(func, /, *args, **kwargs):
+    """Python 3.8-compatible equivalent of asyncio.to_thread()."""
+    loop = asyncio.get_running_loop()
+    return await loop.run_in_executor(None, functools.partial(func, *args, **kwargs))
 
 
 class Model:
@@ -517,7 +530,7 @@ class PacketHub:
         for ws in self.clients:
             try:
                 await ws.send_str(text)
-            except (ConnectionResetError, RuntimeError):
+            except (ConnectionResetError, ClientConnectionResetError, RuntimeError):
                 dead.append(ws)
         for ws in dead:
             self.clients.discard(ws)
@@ -587,6 +600,9 @@ class App:
         self.loop_task: asyncio.Task | None = None
         self.loop_state = {"running": False, "sent": 0, "ok": 0, "fail": 0}
         self.flow_results: dict[str, dict] = {}
+        self.mission_script = self.live / "scripts" / "run_adcs_mission_demo.py"
+        self.mission_state_file = self.runtime / "adcs-mission" / "state.json"
+        self.mission_config_file = self.live / "scenarios" / "adcs_mission.yaml"
 
     # -------------------------------------------------------------- 보안
 
@@ -689,6 +705,42 @@ class App:
                  if not line.startswith("Warning: overwriting previous environment")]   # env.sh의 setenv 경고
         return web.json_response({"ok": proc.returncode == 0, "output": "\n".join(lines)[-NOS3_OUTPUT_MAX:]})
 
+    async def mission_state(self, request: web.Request) -> web.StreamResponse:
+        """Evidence state written atomically by the AOS/update/FAST orchestrator."""
+        state = space.load_json(self.mission_state_file) or {"status": "IDLE", "stage": None,
+                                                               "message": "실행 전"}
+        pid = state.get("pid")
+        running = isinstance(pid, int) and Path(f"/proc/{pid}").exists() and state.get("status") == "RUNNING"
+        settings = read_yaml(self.mission_config_file) if self.mission_config_file.exists() else {}
+        mode = settings.get("next_contact_mode", "phase-jump")
+        duration = float(settings.get("duration_s", MISSION_DURATION_S))
+        return web.json_response(dict(state, available=self.mission_script.exists(), running=running,
+                                      fixed_duration_s=duration, default_next_contact_mode=mode,
+                                      config_file=display_path(self.mission_config_file)))
+
+    async def mission_start(self, request: web.Request) -> web.StreamResponse:
+        if not self.mission_script.exists():
+            return web.json_response({"error": "ADCS 임무 시나리오 실행기가 없다"}, status=404)
+        old = space.load_json(self.mission_state_file) or {}
+        pid = old.get("pid")
+        if isinstance(pid, int) and Path(f"/proc/{pid}").exists() and old.get("status") == "RUNNING":
+            return web.json_response({"error": "이미 ADCS 임무 시나리오가 실행 중이다"}, status=409)
+        body = await request.json() if request.can_read_body else {}
+        requested_mode = body.get("next_contact", "phase-jump") if isinstance(body, dict) else "phase-jump"
+        if requested_mode not in ("phase-jump", "off"):
+            return web.json_response({"error": "next_contact는 phase-jump|off 중 하나"}, status=400)
+        settings = read_yaml(self.mission_config_file) if self.mission_config_file.exists() else {}
+        duration = float(settings.get("duration_s", MISSION_DURATION_S))
+        # Only the allowlisted mode reaches argv. Browser input can never supply a command or path.
+        log = self.live / "logs/adcs-mission-web.log"
+        log.parent.mkdir(parents=True, exist_ok=True)
+        with log.open("w") as stream:
+            proc = subprocess.Popen([sys.executable, str(self.mission_script),
+                                     "--duration", str(duration), "--next-contact", requested_mode],
+                                    stdout=stream, stderr=subprocess.STDOUT, start_new_session=True)
+        return web.json_response({"started": True, "pid": proc.pid, "duration_s": duration,
+                                  "next_contact": requested_mode})
+
     # -------------------------------------------------------------- 데이터(DB)
 
     def db_nodes(self) -> list[str]:
@@ -709,7 +761,7 @@ class App:
         return card
 
     async def db_list(self, request: web.Request) -> web.StreamResponse:
-        cards = await asyncio.gather(*(asyncio.to_thread(self._db_card, n) for n in self.db_nodes()))
+        cards = await asyncio.gather(*(to_thread(self._db_card, n) for n in self.db_nodes()))
         return web.json_response({"dbs": list(cards)})
 
     async def db_rows(self, request: web.Request) -> web.StreamResponse:
@@ -717,7 +769,7 @@ class App:
         if node not in self.db_nodes():
             return web.json_response({"error": "없는 DB"}, status=404)
         try:
-            return web.json_response(await asyncio.to_thread(dbview.rows, node, table))
+            return web.json_response(await to_thread(dbview.rows, node, table))
         except KeyError:
             return web.json_response({"error": "그 DB에 없는 테이블"}, status=400)
         except dbview.DbError as e:
@@ -730,7 +782,7 @@ class App:
                 return dict(dbview.erd(node), node=node, label=self.model.label(node), ok=True)
             except dbview.DbError as e:
                 return {"node": node, "label": self.model.label(node), "ok": False, "error": str(e), "tables": [], "fks": []}
-        dbs = await asyncio.gather(*(asyncio.to_thread(one, n) for n in self.db_nodes()))
+        dbs = await asyncio.gather(*(to_thread(one, n) for n in self.db_nodes()))
         return web.json_response({"dbs": list(dbs), "links": self.model.explain.get("db_links", [])})
 
     async def db_trace(self, request: web.Request) -> web.StreamResponse:
@@ -740,7 +792,7 @@ class App:
             except dbview.DbError:
                 return []
         nodes = self.db_nodes()
-        per_db = dict(zip(nodes, await asyncio.gather(*(asyncio.to_thread(one, n) for n in nodes))))
+        per_db = dict(zip(nodes, await asyncio.gather(*(to_thread(one, n) for n in nodes))))
         return web.json_response({"workflows": dbview.trace(per_db),
                                   "labels": {n: self.model.label(n) for n in nodes}})
 
@@ -752,7 +804,7 @@ class App:
                 return {"node": node, "ok": False, "message": "예시 데이터 파일이 없다"}
             ok, msg = dbview.seed(node, f.read_text(encoding="utf-8"))
             return {"node": node, "ok": ok, "message": msg}
-        results = await asyncio.gather(*(asyncio.to_thread(one, n) for n in self.db_nodes()))
+        results = await asyncio.gather(*(to_thread(one, n) for n in self.db_nodes()))
         return web.json_response({"results": list(results)})
 
     async def node_commands(self, request: web.Request) -> web.StreamResponse:
@@ -1022,7 +1074,10 @@ class App:
         # 시작 직후에는 관측점별로 따라잡느라 순서가 섞이므로 시각으로 다시 줄 세운다
         backlog = sorted(list(self.hub.ring)[-BACKLOG:], key=lambda p: p["t"])
         hello = {"type": "hello", "run": self.hub.run_dir.name if self.hub.run_dir else None, "backlog": backlog}
-        await ws.send_str(json.dumps(hello, ensure_ascii=False))
+        try:
+            await ws.send_str(json.dumps(hello, ensure_ascii=False))
+        except (ConnectionResetError, ClientConnectionResetError, RuntimeError):
+            return ws
         self.hub.clients.add(ws)
         try:
             async for _ in ws:
@@ -1066,7 +1121,10 @@ class App:
                 if not data:
                     await ws.close()
                     return
-                await ws.send_bytes(data)
+                try:
+                    await ws.send_bytes(data)
+                except (ConnectionResetError, ClientConnectionResetError, RuntimeError):
+                    return
         pump_task = asyncio.create_task(pump())
         try:
             async for msg in ws:
@@ -1098,6 +1156,8 @@ def main() -> int:
         web.get("/api/space", app_state.space_state),
         web.get("/api/nos3", app_state.nos3_state),
         web.post("/api/nos3/action", app_state.nos3_action),
+        web.get("/api/mission", app_state.mission_state),
+        web.post("/api/mission/start", app_state.mission_start),
         web.get("/api/node/{node}", app_state.node_state),
         web.get("/api/node/{node}/commands", app_state.node_commands),
         web.get("/api/packet/{pid}", app_state.packet_detail),

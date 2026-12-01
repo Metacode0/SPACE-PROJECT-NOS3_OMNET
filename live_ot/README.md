@@ -7,7 +7,7 @@
 | 구분 | 내용 |
 | --- | --- |
 | 망 | WAN core 2대(이중 접속) · 사이트 경계 방화벽 3대 · IDMZ 방화벽 2대 · 제어 방화벽 2대 · L1 RSTP 링 2개(스위치 3대씩) |
-| 업무 컨테이너 12개 | `postgres:16-alpine`(digest 고정). `*-db`는 실제 PostgreSQL, `*-api`·`*-objects`·`*-gw`는 443 HTTP 자리표시 서버(TLS 없음) |
+| 업무 컨테이너 12개 | PostgreSQL 장부, 역할별 시험·인수 서비스 및 객체 저장소. 기관 간 증거 전달은 443/mTLS, 기존 HTTP 경로 확인도 지원한다. [근거 매핑과 실행법](assurance/README.md) |
 | 우주·OT 장비 컨테이너 9개(장비 8 + 위성 본체 1) | `python:3.11-slim`(digest 고정) + [services/ot_sim.py](services/ot_sim.py) |
 | NOS3 경계 컨테이너 3개 | COSMOS 지상 SW `jn-gsw`, CryptoLib `jn-crypto`, NOS3 radio 모의기 `jn-nos3`. NOS3 "위성 안"(cFS·42·NOS Engine·시각 구동기와 장비 모의기 14개, 컨테이너 18개)은 NOS3 내부망에 따로 뜬다([아래](#nos3-연계-cosmos--cryptolib--s밴드--radio-sim--cfs-2026-11-11-2단계)) |
 | 방화벽 | [DtFirewall](../model/src/DtFirewallAcl.cc): INET Router + `INetfilter` ACL + 연결 추적. 규칙은 `policy.yaml`의 관로에서 생성한다. 차단은 `results/<실행>/<방화벽>-drops.csv`에 남는다 |
@@ -80,7 +80,7 @@ NOS3 지상 SW(COSMOS, jn-gsw, L2) ─UDP 6010/6011─ 전남 제어망 방화�
 - *Qtenv가 실시간을 놓침*: 위성이 뜬 직후 텔레메트리가 몰리자 Qtenv가 초당 3천 이벤트로 떨어졌다(화면 없이 돌리면 초당 1만으로 실시간). gdb로 스택을 떠 보니 72%가 캔버스 그리기였다. 차단 표시기가 큐 넘침까지 버려진 패킷마다 그림을 그려 수천 개로 불어났고, 그리기 → 뒤처짐 → 프레임 몰림 → 더 버림의 고리가 생겼다. 이제 방화벽 정책 차단만 그린다. 같은 4,000개 몰림에서 이전에는 멈췄고(벽시계 8초에 시뮬레이션 0.13초), 지금은 실시간을 유지한다.
 - *흐름 판정의 시각*: pcap 시각은 시뮬레이션 시각인데 NOS3 흐름 판정이 벽시계와 비교해 늘 0개로 셌다. 이제 판정 직전 pcap 크기를 적어 두고 그 뒤에 붙은 기록만 센다.
 
-한계: COSMOS의 다른 인터페이스(DEBUG, CFDP, 42 진실값, 명령 버스 다리)는 이 망 밖의 주소를 찾느라 DNS 질의를 보내고 방화벽에서 막힌다. 허용된 UDP에 딸린 ICMP 오류(조각 재조립 시간 초과 등)는 `연결 상태 없음`으로 막힌다(netfilter의 RELATED 처리 없음).
+한계: COSMOS의 DEBUG, 42 진실값, 명령 버스 다리처럼 별도 네트워크 주소를 쓰는 인터페이스는 이 망 밖의 주소를 찾느라 DNS 질의를 보내고 방화벽에서 막힌다. **CFDP는 예외다.** 사용자용 `CFDP_INT`는 COSMOS 내부 엔진 인터페이스이고, 실제 `PDU_TX/PDU_RX`는 `RADIO`(UDP 6010/6011)에 결합되어 CryptoLib·OMNeT 경로를 사용한다. 실제 앱 전송·reload·rollback 절차는 [ADCS CFDP 업데이트](scenarios/star_tracker/version_ops/ADCS_CFDP_UPDATE.ko.md)에 있다. 허용된 UDP에 딸린 ICMP 오류(조각 재조립 시간 초과 등)는 `연결 상태 없음`으로 막힌다(netfilter의 RELATED 처리 없음).
 
 ### NOS3 42 궤도·시각을 우주 구간에 맞춤 (2026-11-11, 3단계)
 
@@ -184,6 +184,41 @@ sudo simulations/generated/net-up.sh
 
 Qtenv에서 **Fast(▶▶, F6)**로 실행한다. 툴바에서 ▶▶가 눌린 상태인지 확인한다. 일반 Run(초록 동그라미 ▶, F5)은 패킷마다 애니메이션을 그리느라 실시간보다 뒤처진다. 그래서 TCP 시간 초과가 날 수 있다.
 
+### ADCS 업데이트 후 1궤도 영향 시연
+
+공격 단계와 실행 범위: [기술 문서](../docs/research/README.md).
+
+코드 변경과 기준 버전: [변경 명세](../docs/research/06-changes.md).
+
+Qtenv와 NOS3 구성이 모두 실행된 뒤 웹 콘솔 **[NOS3] → [시나리오 실행]**을 누른다. 실행기는 다음 증거를 한 결과 폴더에 연결한다.
+
+웹의 **`1궤도 후 다음 AOS 접촉 재현`** 체크박스로 마지막 접촉 구간을 켜고 끈다. 기본값은 [scenarios/adcs_mission.yaml](scenarios/adcs_mission.yaml)의 `next_contact_mode`다.
+
+| 값 | 동작 |
+| --- | --- |
+| `phase-jump` | 기존 OMNeT을 끝내고 1궤도 이후 다음 AOS 위상에서 새 OMNeT을 열어 실제 ADCS HK를 수신한다(기본) |
+| `off` | FAST 영향 결과 뒤 다음 AOS 전환을 생략하고 현재 OMNeT을 유지한 채 정상 ADCS로 복구한다 |
+
+1. AOS까지 기다린 뒤 COSMOS CFDP Class 2 → RADIO → CryptoLib → OMNeT++ S밴드 → cFS CF로 후보 `generic_adcs.so`를 보낸다.
+2. 지상 파일과 `/cf/adcs-v2-*.so`의 SHA-256이 같은지, cFE가 그 파일을 실제 매핑했는지 확인한다.
+3. 실제 무선 명령으로 EPS 1번 스위치, Star Tracker, ADCS `INERTIAL_MODE`, 목표 쿼터니언, 모멘텀 관리와 MGR `SCIENCE_MODE`를 설정하고 각 앱 텔레메트리로 검증한다.
+4. 수신 후보와 **같은 SHA-256 파일**을 정상 모듈과 함께 42 `FAST` 모드에서 5,739초(약 1궤도) 계산한다. 업데이트 편향만 분리하기 위해 42 본체 진실 자세를 두 조건에 동일한 연속 유효 Star Tracker fixture로 입력하고, 원래 센서 유효 여부는 별도 기록한다. 실시간 NOS3 궤도의 연속 가속은 아니다.
+5. 현재 궤도 시각에서 5,739초 이후의 첫 AOS를 계산하고, OMNeT++를 그 궤도 위상에서 다시 열어 후보 ADCS와 과학운용 상태 텔레메트리가 COSMOS까지 실제로 돌아오는지 확인한다.
+6. 자세오차·5° 이내 시간·휠 모멘텀을 비교하고 정상 ADCS와 시험 전 운용모드 복구, NOS3 시각 재동기화를 수행한다.
+
+결과는 `results/<시각>-adcs-mission/`에 생긴다. `uplink/report.json`은 실제 네트워크 전송 증거, `impact/inputs.json`은 모듈 지문과 FAST 입력, `impact/mission-impact.json`은 영향 결과다. 웹의 **업데이트 코드 보기**에는 후보 컴파일 설정과 업로드 바이너리를 만든 C 코드 구간이 나온다.
+
+2026-11-28 기본 시작점 전체 측정은 330.85초였지만 과학운용 설정과 쿼터니언 순서 수정 전이므로 시간 참고값으로만 둔다. 수정된 5,739초 FAST 독립 재검증 `results/20261129-science-quaternion-validation`은 마지막 10% 중앙 자세오차 정상 0.544°, 후보 30.009°, 5° 이내 시간 정상 100.0%, 후보 0.044%였다. 새 전체 통합시험은 과학모드 텔레메트리와 원상복구까지 포함해 다시 측정한다.
+
+```bash
+# 웹 버튼과 같은 실행(디버깅용)
+python3 scripts/run_adcs_mission_demo.py --duration 5739
+# 다음 AOS 새 OMNeT을 만들지 않음
+python3 scripts/run_adcs_mission_demo.py --duration 5739 --next-contact off
+```
+
+중요한 범위: OMNeT++가 실제로 관측하는 것은 CFDP 업링크와 접촉 재현 뒤 ADCS 텔레메트리 구간이다. 5,739초 구간 자체는 42와 수신 ADCS 모듈의 폐루프 FAST 계산이며 OMNeT++ 패킷을 가속하지 않는다. 다음 AOS는 90분을 벽시계로 기다린 연속 실행이 아니라 궤도 위상을 이동한 새 OMNeT++ 구간이다. 따라서 논문과 영상에서는 `1궤도 FAST 영향 계산 + 다음 AOS 접촉 재현`이라고 쓴다.
+
 > 2026-11-10 실제 실행에서 Run 모드로 돌았을 때 컨테이너에 "No route to host"가 찍혔다. 원인은 INET 실시간 스케줄러였다. 이 스케줄러는 시뮬레이션이 뒤처진 동안 TAP을 아예 읽지 않아, 컨테이너가 보낸 프레임 약 200개 중 10개만 읽혔다. 지금은 [DtRealTimeScheduler](../model/src/DtRealTimeScheduler.h)로 보강했다. 뒤처져 있어도 1 ms마다 TAP을 읽고, 폭주 시험망에서 원본 0/200, 보강 200/200이다([tests/realtime](../tests/realtime/test_realtime_scheduler.py)). Run 모드에서도 프레임은 읽지만, 실시간보다 늦는 것은 그대로라 Fast를 쓴다.
 
 웹 콘솔은 다른 터미널에서 저장소 최상위 폴더 기준으로 연다(기본값이 live_ot다).
@@ -229,7 +264,7 @@ sudo simulations/generated/net-down.sh
 | 전남 | L1 기본 제어 | 지상국 전단처리기(FEP) `10.30.10.10`(5100) · 안테나 제어기(ACU) `10.30.10.11`(5200) · 지상국 안테나·RF(INET) `10.30.10.5`(지향 명령 UDP 5201) |
 | 전남 | L0 우주 구간 | 위성 본체(OBC) `10.30.1.10`(UDP 8010). FEP만 지상국 안테나·RF를 거쳐 닿는다 |
 
-각 구역의 게이트웨이는 `.1`이다(그 구역 방화벽의 주소). 업무 서버·파일 저장소·DMZ 중계는 443에서 HTTP로 답한다. DB는 5432(PostgreSQL)에서 답한다.
+각 구역의 게이트웨이는 `.1`이다(그 구역 방화벽의 주소). 업무 서버·파일 저장소·DMZ 중계는 443에서 기존 HTTP 경로 확인과 mTLS 증거 전달을 처리한다. DB는 5432(PostgreSQL)에서 답한다.
 
 ### 업무 컨테이너(대전·DMZ·L3): busybox 도구와 psql
 
@@ -349,3 +384,7 @@ jn-mcs 셸 ──TCP 7701(O7, 전남 관제망)──▶ COSMOS 명령 중계(gs
 | `console.yaml` | 웹 콘솔 설정: 관측점 pcap 9개(WAN 코어 2, 방화벽 5, 지상국·위성 RF 2), 차단 로그 |
 | `simulations/omnetpp.ini` | 실시간 스케줄러(`dtwin::DtRealTimeScheduler`), pcap 관측점, 시각화 |
 | `simulations/generated/` | 생성물(손으로 고치지 않는다): NED, 구성기 XML, 방화벽 규칙, 표시 이름, TAP 바인딩, net-up/down |
+
+## Star Tracker 업데이트 평가
+
+동일 빌드의 구성품 시험, NOS3/42의 자세 계산, OMNeT++ 지상 수신 결과를 재현하는 방법과 두 시나리오의 IV&V·ATT&CK·SPARTA 매핑은 [Star Tracker 시나리오 실험 기록](scenarios/star_tracker/README.md)에 있다.

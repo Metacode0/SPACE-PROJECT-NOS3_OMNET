@@ -7,9 +7,26 @@
 #   run.sh sim [Qtenv|Cmdenv]  시뮬레이션 실행(실시간)
 #   run.sh flows [once|loop]   흐름 판정(F·O 허용, N 차단) / 연속 트래픽
 #   run.sh follow              NOS3 궤도 따라가기(nos3.sh follow)를 뒤에서 (다시) 띄운다. up이 알아서 띄운다
+#   run.sh follow-stop         궤도 epoch를 의도적으로 바꾸는 단계 시험 동안 따라가기를 멈춘다
 #   sudo simulations/generated/net-down.sh    (사용자가 직접 실행)
 #   run.sh down | status
 set -euo pipefail
+if [[ "${1:-}" == runtime-selftest ]]; then
+    shift
+    exec python3 "$(dirname -- "${BASH_SOURCE[0]}")/../scenarios/star_tracker/runtime_selftest/execute.py" "$@"
+fi
+if [[ "${1:-}" == ivv-evaluate ]]; then
+    shift
+    exec python3 "$(dirname -- "${BASH_SOURCE[0]}")/../scenarios/star_tracker/staged_evaluation.py" "$@"
+fi
+if [[ "${1:-}" == star-tracker ]]; then
+    shift
+    exec python3 "$(dirname -- "${BASH_SOURCE[0]}")/../scenarios/star_tracker/run.py" "$@"
+fi
+if [[ "${1:-}" == assurance ]]; then
+    shift
+    exec "$(dirname -- "${BASH_SOURCE[0]}")/assurance.sh" "$@"
+fi
 source "$(dirname -- "${BASH_SOURCE[0]}")/env.sh"
 GEN="$LIVE_GEN"
 RUNTIME="$LIVE_RUNTIME"   # 시나리오 파일(run.sh sim이 쓴다). OT 컨테이너에는 /run/dtwin으로 읽기 전용 마운트
@@ -59,12 +76,23 @@ gen)
     ;;
 up)
     mkdir -p "$RUNTIME"
+    "$LIVE_ROOT/scripts/assurance.sh" prepare
+    assurance_hosts=()
+    while read -r name addr; do
+        assurance_hosts+=(--add-host "$name:$addr")
+    done < <(endpoints)
     # NOS3 연계: 위성 안(cFS·42·NOS Engine·장비 모의기)을 먼저 띄운다. 경계 노드(jn-gsw·jn-crypto·jn-nos3)는 아래에서
     if nodes | grep -qx jn-nos3; then "$LIVE_ROOT/nos3/nos3.sh" onboard-up; fi
     for n in $(nodes); do
         case "$n" in
         workload-driver|atk-it) docker run -d --name "$n" --hostname "$n" --network none "$LIVE_IMAGE" sleep 2147483647 >/dev/null ;;   # atk-it: 보안 시험용 공격자(쉼. docker exec로 공격)
-        *-db) docker run -d --name "$n" --hostname "$n" --network none -e POSTGRES_HOST_AUTH_METHOD=trust "$LIVE_IMAGE" >/dev/null ;;
+        *-db) docker run -d --name "$n" --hostname "$n" --network none -e POSTGRES_HOST_AUTH_METHOD=trust -v "space-ot-${n}:/var/lib/postgresql/data" "$LIVE_IMAGE" >/dev/null ;;
+        dev-api|test-api|ops-api|dev-objects|test-objects|ops-objects|test-gw|rel-gw)
+            docker run -d --name "$n" --hostname "$n" --network none "${assurance_hosts[@]}" -e NODE="$n" \
+                -v "$LIVE_ROOT/services/assurance:/assurance:ro" \
+                -v "${ASSURANCE_PKI:-$LIVE_ROOT/runtime/assurance-pki}/$n:/certs:ro" \
+                -v "space-ot-${n}:/var/lib/assurance" "${ASSURANCE_IMAGE:-space-assurance:local}" \
+                python3 /assurance/store.py >/dev/null ;;
         gn-egse) ot "$n" egse ;;
         gn-tvac-plc) ot "$n" plc ;;
         jn-fep) ot "$n" fep SAT="$(ipof jn-sat)" ;;
@@ -86,6 +114,10 @@ up)
     ;;
 follow)
     follow_start
+    ;;
+follow-stop)
+    follow_stop
+    echo "NOS3 궤도 따라가기 정지"
     ;;
 sim)
     ui="${1:-Qtenv}"; config="${2:-Run}"

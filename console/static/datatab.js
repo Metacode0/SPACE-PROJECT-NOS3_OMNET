@@ -4,8 +4,9 @@ import { el, svg, api, fmtCount } from "./dom.js";
 import { dbValue, systemOf, stepFlows, dbLinks } from "./explain.js";
 
 const S = { dbs: null, trace: null, erd: null, node: null, table: null, rows: null, busy: false, msg: "", expand: new Set() };
+const PLAY = { running: false, workflow: null, index: -1, results: [], status: "idle", message: "" };
 let NODES = {};
-let CTX = { flowById: () => null, showPath: () => {}, clearPath: () => {} };
+let CTX = { flowById: () => null, showPath: () => {}, clearPath: () => {}, runFlow: async () => null, stopLoop: async () => {} };
 const LANE_ORDER = ["test-db", "dev-db", "ops-db"];   // 개발 DB가 가운데: DB 사이 참조가 모두 이웃 칸끼리 이어진다
 
 // ctx: {flowById(id) → {src, dst, port, expect}, showPath(src, dst), clearPath()}
@@ -53,16 +54,20 @@ function traceView() {
   return el("div", { class: "wf-list" }, ...flows.map((w, i) => {
     const last = w.events[w.events.length - 1];
     const first = w.events[0];
-    return el("details", { class: "wf", ...(i === 0 ? { open: "" } : {}) },
+    const playing = PLAY.workflow === w.workflow_id;
+    return el("details", { class: `wf${playing ? " playing" : ""}`, ...((i === 0 || playing) ? { open: "" } : {}) },
       el("summary", {},
         el("b", { class: "mono" }, w.workflow_id),
         el("span", { class: "wf-what" }, first ? first.detail : ""),
         el("span", { class: "wf-path" }, ...w.sites.flatMap((s, k) => [k ? el("i", { class: "arrow" }, "→") : "", el("span", { class: `site ${SITE_CLASS[s] || ""}` }, s)])),
         el("span", { class: "wf-last" }, `마지막: ${last.step}`)),
-      el("ol", { class: "wf-steps" }, ...w.events.map((e) => {
+      playbackPanel(w),
+      el("ol", { class: "wf-steps" }, ...w.events.map((e, eventIndex) => {
         const flows = stepFlows(e.step).map((id) => [id, CTX.flowById(id)]).filter(([, f]) => f);
         const first = flows[0] && flows[0][1];
-        return el("li", { class: `site-${SITE_CLASS[e.site] || "x"}`,
+        const current = playing && PLAY.running && PLAY.index === eventIndex;
+        const done = playing && PLAY.index > eventIndex;
+        return el("li", { class: `site-${SITE_CLASS[e.site] || "x"}${current ? " current" : ""}${done ? " done" : ""}`,
           onmouseenter: () => first && CTX.showPath(first.src, first.dst), onmouseleave: () => CTX.clearPath() },
         el("span", { class: "wf-time" }, fmtTime(e.at)),
         el("span", { class: `site ${SITE_CLASS[e.site] || ""}` }, e.site),
@@ -73,6 +78,76 @@ function traceView() {
           onmouseenter: () => CTX.showPath(f.src, f.dst), onclick: () => CTX.showPath(f.src, f.dst) }, id))));
       })));
   }));
+}
+
+function workflowOutcome(w) {
+  const last = w.events[w.events.length - 1] || {};
+  if (last.step === "반려") return { cls: "rejected", title: "반려 완료", text: "시험 불합격을 개발기관이 확인해 운용으로 보내지 않았다." };
+  if (last.step === "운용 형상 등록") {
+    const staged = /대기|STAGED/.test(last.detail || "");
+    return { cls: staged ? "staged" : "complete", title: staged ? "운용 대기 완료" : "운용 인수 완료", text: last.detail || "운용기관이 형상을 등록했다." };
+  }
+  return { cls: "complete", title: `완료: ${last.step || "기록 끝"}`, text: last.detail || "" };
+}
+
+function playbackPanel(w) {
+  const active = PLAY.workflow === w.workflow_id;
+  const outcome = workflowOutcome(w);
+  const failed = active && PLAY.results.filter((r) => r && r.status === "FAIL");
+  const current = active && PLAY.running ? w.events[PLAY.index] : null;
+  const final = active && !PLAY.running && PLAY.status !== "idle";
+  return el("section", { class: `wf-play ${active ? PLAY.status : "idle"}` },
+    el("div", { class: "wf-play-head" },
+      el("button", { class: "primary small", onclick: () => playWorkflow(w), ...(PLAY.running ? { disabled: "" } : {}) },
+        active && PLAY.running ? `재생 중 ${PLAY.index + 1}/${w.events.length}` : "시나리오 한 번 재생"),
+      current ? el("b", {}, `현재: ${current.site} · ${current.step}`) :
+        final ? el("b", { class: failed.length ? "bad-text" : outcome.cls }, failed.length ? `경로 실패 ${failed.length}건` : outcome.title) :
+        el("span", { class: "muted" }, "연속 반복 없이 이 업무의 실제 정책 흐름을 순서대로 한 번 보낸다.")),
+    active ? el("div", { class: "wf-progress" }, el("i", { style: `width:${100 * Math.min(w.events.length, Math.max(0, PLAY.index + (PLAY.running ? 0 : 1))) / Math.max(1, w.events.length)}%` })) : "",
+    current ? el("p", {}, current.detail || "") : final ? el("p", {}, failed.length ? "허용되어야 할 경로가 실패했다. 흐름 탭에서 실패 원인을 확인한다." : outcome.text) : "",
+    active && PLAY.results.length ? el("div", { class: "wf-play-results" }, ...PLAY.results.map((r) =>
+      el("span", { class: r.status === "PASS" ? "ok" : r.status === "SKIP" ? "skip" : "fail" }, `${r.id} ${r.status === "PASS" ? "통과" : r.status === "SKIP" ? "건너뜀" : "실패"}`))) : "");
+}
+
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function playWorkflow(w) {
+  if (PLAY.running) return;
+  PLAY.running = true;
+  PLAY.workflow = w.workflow_id;
+  PLAY.index = 0;
+  PLAY.results = [];
+  PLAY.status = "running";
+  PLAY.message = "";
+  await CTX.stopLoop();
+  const sent = new Set();
+  try {
+    for (let i = 0; i < w.events.length; i++) {
+      PLAY.index = i;
+      render();
+      const flows = stepFlows(w.events[i].step).filter((id) => !sent.has(id));
+      for (const id of flows) {
+        sent.add(id);
+        const f = CTX.flowById(id);
+        if (!f) continue;
+        CTX.showPath(f.src, f.dst, "scenario");
+        const result = await CTX.runFlow(id);
+        PLAY.results.push({ id, ...(result || { status: "FAIL" }) });
+        render();
+        await wait(650);
+      }
+      await wait(450);
+    }
+    PLAY.status = PLAY.results.some((r) => r.status === "FAIL") ? "failed" : "complete";
+  } catch (e) {
+    PLAY.status = "failed";
+    PLAY.message = String(e);
+  } finally {
+    PLAY.running = false;
+    PLAY.index = w.events.length;
+    CTX.clearPath();
+    render();
+  }
 }
 
 // ---------------------------------------------------------------- ERD(장부 구조와 사이트 사이 연결)

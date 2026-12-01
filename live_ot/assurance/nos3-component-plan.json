@@ -1,0 +1,20 @@
+{
+  "procedures": ["ARDUCAM-HK-WAIT", "GENERIC-ADCS-INERTIAL-QBN"],
+  "limits": [],
+  "samples": [
+    {
+      "run": "analytical-dt", "source": "synthetic procedure check", "data_id": "hk-1",
+      "clock": "reference monotonic clock",
+      "component_test": {"procedure": "ARDUCAM-HK-WAIT", "request": "CAM_SEND_HK_CC",
+        "packet": "ARDUCAM_HK_TLM_T", "wait_start_ns": 0, "window_end_ns": 5000000000,
+        "first_new_packet_ns": 1200000000}
+    },
+    {
+      "run": "analytical-dt", "source": "synthetic procedure check", "data_id": "attitude-1",
+      "clock": "reference monotonic clock", "frame": "common inertial frame, scalar-last xyzw",
+      "target_xyzw": [0,0,0,1], "actual_xyzw": [0,0,0,1],
+      "component_test": {"procedure": "GENERIC-ADCS-INERTIAL-QBN", "mode": "INERTIAL_MODE",
+        "seconds_since_command": 60, "packet": "GENERIC_ADCS_GNC"}
+    }
+  ]
+}

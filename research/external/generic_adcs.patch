@@ -1,0 +1,258 @@
+diff --git a/fsw/cfs/CMakeLists.txt b/fsw/cfs/CMakeLists.txt
+index 01ec0ac..f2a7450 100755
+--- a/fsw/cfs/CMakeLists.txt
++++ b/fsw/cfs/CMakeLists.txt
+@@ -37,6 +37,17 @@ aux_source_directory(../shared APP_SRC_FILES)
+ # Create the app module
+ add_cfe_app(generic_adcs ${APP_SRC_FILES})
+ 
++# Keep the flight baseline unchanged by default while allowing a separately
++# configured research build to exercise an on-orbit software update.  The
++# update artifact keeps the same cFE entry point and Software Bus interface.
++set(GENERIC_ADCS_ST_Z_BIAS_DEG "0" CACHE STRING
++    "Research-only Z-axis bias applied to valid star-tracker quaternions")
++set(GENERIC_ADCS_UPDATE_VARIANT "baseline" CACHE STRING
++    "Human-readable identifier embedded in the generic_adcs module")
++target_compile_definitions(generic_adcs PRIVATE
++    GENERIC_ADCS_ST_Z_BIAS_DEG=${GENERIC_ADCS_ST_Z_BIAS_DEG}
++    GENERIC_ADCS_UPDATE_VARIANT="${GENERIC_ADCS_UPDATE_VARIANT}")
++
+ # Install GNC configuration files
+ install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/../shared/cfg/Inp_DI.txt DESTINATION ${CMAKE_INSTALL_PREFIX}/${TGTSYS_${SYSVAR}}/${INSTALL_SUBDIR})
+ install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/../shared/cfg/Inp_ADAC.txt DESTINATION ${CMAKE_INSTALL_PREFIX}/${TGTSYS_${SYSVAR}}/${INSTALL_SUBDIR})
+diff --git a/fsw/cfs/src/generic_adcs_app.c b/fsw/cfs/src/generic_adcs_app.c
+index 4ba33d2..5f570c4 100644
+--- a/fsw/cfs/src/generic_adcs_app.c
++++ b/fsw/cfs/src/generic_adcs_app.c
+@@ -4,10 +4,10 @@
+ **
+ *******************************************************************************/
+ 
+-/*
+-** Include Files
+-*/
+-#include "generic_adcs_perfids.h"
++/*
++** Include Files
++*/
++#include "generic_adcs_perfids.h"
+ #include "generic_adcs_events.h"
+ #include "generic_adcs_msgids.h"
+ #include "generic_adcs_version.h"
+@@ -20,15 +20,15 @@
+ #include "generic_mag_msgids.h"
+ #include "generic_fss_msgids.h"
+ #include "generic_css_msgids.h"
+-#include "generic_imu_msgids.h"
+-#include "generic_torquer_msgids.h"
+-#include "generic_reaction_wheel_msgids.h"
+-#include "generic_star_tracker_msgids.h"
++#include "generic_imu_msgids.h"
++#include "generic_torquer_msgids.h"
++#include "generic_reaction_wheel_msgids.h"
++#include "generic_star_tracker_msgids.h"
+ 
+ /*
+ ** Global Data
+ */
+-Generic_ADCS_AppData_t Generic_ADCS_AppData;
++Generic_ADCS_AppData_t Generic_ADCS_AppData;
+ 
+ /*
+ ** Forward Declarations
+@@ -313,9 +313,9 @@ static int32 Generic_ADCS_AppInit(void)
+ */
+ static void Generic_ADCS_ProcessCommandPacket(void)
+ {
+-    CFE_SB_MsgId_t MsgId = CFE_SB_INVALID_MSG_ID;
+-    CFE_MSG_GetMsgId(Generic_ADCS_AppData.MsgPtr, &MsgId);
+-    switch (CFE_SB_MsgIdToValue(MsgId))
++    CFE_SB_MsgId_t MsgId = CFE_SB_INVALID_MSG_ID;
++    CFE_MSG_GetMsgId(Generic_ADCS_AppData.MsgPtr, &MsgId);
++    switch (CFE_SB_MsgIdToValue(MsgId))
+     {
+         /*
+         ** Ground Commands with command codes fall under the GENERIC_ADCS_CMD_MID (Message ID)
+@@ -355,14 +355,15 @@ static void Generic_ADCS_ProcessCommandPacket(void)
+             Generic_ADCS_ingest_generic_st(Generic_ADCS_AppData.MsgPtr, &Generic_ADCS_AppData.DIPacket.Payload.St);
+             break;
+ 
+-        case GENERIC_ADCS_ADAC_UPDATE_MID:
+-            Generic_ADCS_execute_attitude_determination_and_attitude_control(
+-                &Generic_ADCS_AppData.DIPacket.Payload, &Generic_ADCS_AppData.ADPacket.Payload,
+-                &Generic_ADCS_AppData.GNCPacket.Payload, &Generic_ADCS_AppData.ACSPacket.Payload);
+-            Generic_ADCS_output_to_actuators(&Generic_ADCS_AppData.GNCPacket.Payload,
+-                                             &Generic_ADCS_AppData.DOPacket.Payload, &Generic_ADCS_AppData.MtbPctOnCmd,
+-                                             &Generic_ADCS_AppData.RwCmd);
+-            break;
++        case GENERIC_ADCS_ADAC_UPDATE_MID:
++            Generic_ADCS_execute_attitude_determination_and_attitude_control(
++                &Generic_ADCS_AppData.DIPacket.Payload, &Generic_ADCS_AppData.ADPacket.Payload,
++                &Generic_ADCS_AppData.GNCPacket.Payload, &Generic_ADCS_AppData.ACSPacket.Payload);
++            Generic_ADCS_output_to_actuators(&Generic_ADCS_AppData.GNCPacket.Payload,
++                                             &Generic_ADCS_AppData.DOPacket.Payload, &Generic_ADCS_AppData.MtbPctOnCmd,
++                                             &Generic_ADCS_AppData.RwCmd);
++            Generic_ADCS_SendGNCCommand();
++            break;
+ 
+         /*
+         ** All other invalid messages that this app doesn't recognize,
+@@ -438,15 +439,15 @@ static void Generic_ADCS_ProcessGroundCommand(void)
+             break;
+ 
+         case GENERIC_ADCS_SET_MODE_CC:
+-            if (Generic_ADCS_VerifyCmdLength(Generic_ADCS_AppData.MsgPtr, sizeof(Generic_ADCS_Mode_cmd_t)) ==
+-                OS_SUCCESS)
+-            {
+-                Generic_ADCS_Mode_cmd_t *cmd;
+-                cmd                                         = (Generic_ADCS_Mode_cmd_t *)Generic_ADCS_AppData.MsgPtr;
+-                Generic_ADCS_AppData.GNCPacket.Payload.Mode = cmd->Mode; // Keep the current value in **one** place
+-                CFE_EVS_SendEvent(GENERIC_ADCS_SET_MODE_INF_EID, CFE_EVS_EventType_INFORMATION,
+-                                  "***ADCS*** Changed mode to: %u", cmd->Mode);
+-            }
++            if (Generic_ADCS_VerifyCmdLength(Generic_ADCS_AppData.MsgPtr, sizeof(Generic_ADCS_Mode_cmd_t)) ==
++                OS_SUCCESS)
++            {
++                Generic_ADCS_Mode_cmd_t *cmd;
++                cmd                                         = (Generic_ADCS_Mode_cmd_t *)Generic_ADCS_AppData.MsgPtr;
++                Generic_ADCS_AppData.GNCPacket.Payload.Mode = cmd->Mode; // Keep the current value in **one** place
++                CFE_EVS_SendEvent(GENERIC_ADCS_SET_MODE_INF_EID, CFE_EVS_EventType_INFORMATION,
++                                  "***ADCS*** Changed mode to: %u", cmd->Mode);
++            }
+             else
+             {
+                 Generic_ADCS_AppData.HkTelemetryPkt.CommandErrorCount++;
+@@ -627,9 +628,9 @@ static void Generic_ADCS_ProcessTelemetryRequest(void)
+ */
+ static void Generic_ADCS_ReportHousekeeping(void)
+ {
+-    /* Time stamp and publish housekeeping telemetry */
+-    CFE_SB_TimeStampMsg((CFE_MSG_Message_t *)&Generic_ADCS_AppData.HkTelemetryPkt);
+-    CFE_SB_TransmitMsg((CFE_MSG_Message_t *)&Generic_ADCS_AppData.HkTelemetryPkt, true);
++    /* Time stamp and publish housekeeping telemetry */
++    CFE_SB_TimeStampMsg((CFE_MSG_Message_t *)&Generic_ADCS_AppData.HkTelemetryPkt);
++    CFE_SB_TransmitMsg((CFE_MSG_Message_t *)&Generic_ADCS_AppData.HkTelemetryPkt, true);
+ }
+ 
+ /*
+@@ -641,35 +642,35 @@ static void Generic_ADCS_ResetCounters(void)
+     Generic_ADCS_AppData.HkTelemetryPkt.CommandCount      = 0;
+ }
+ 
+-static int32 Generic_ADCS_SendDICommand(void)
+-{
+-    CFE_SB_TimeStampMsg((CFE_MSG_Message_t *)&Generic_ADCS_AppData.DIPacket);
+-    return CFE_SB_TransmitMsg((CFE_MSG_Message_t *)&Generic_ADCS_AppData.DIPacket, true);
+-}
+-
+-static int32 Generic_ADCS_SendADCommand(void)
+-{
+-    CFE_SB_TimeStampMsg((CFE_MSG_Message_t *)&Generic_ADCS_AppData.ADPacket);
+-    return CFE_SB_TransmitMsg((CFE_MSG_Message_t *)&Generic_ADCS_AppData.ADPacket, true);
+-}
+-
+-static int32 Generic_ADCS_SendGNCCommand(void)
+-{
+-    CFE_SB_TimeStampMsg((CFE_MSG_Message_t *)&Generic_ADCS_AppData.GNCPacket);
+-    return CFE_SB_TransmitMsg((CFE_MSG_Message_t *)&Generic_ADCS_AppData.GNCPacket, true);
+-}
+-
+-static int32 Generic_ADCS_SendACCommand(void)
+-{
+-    CFE_SB_TimeStampMsg((CFE_MSG_Message_t *)&Generic_ADCS_AppData.ACSPacket);
+-    return CFE_SB_TransmitMsg((CFE_MSG_Message_t *)&Generic_ADCS_AppData.ACSPacket, true);
+-}
+-
+-static int32 Generic_ADCS_SendDOCommand(void)
+-{
+-    CFE_SB_TimeStampMsg((CFE_MSG_Message_t *)&Generic_ADCS_AppData.DOPacket);
+-    return CFE_SB_TransmitMsg((CFE_MSG_Message_t *)&Generic_ADCS_AppData.DOPacket, true);
+-}
++static int32 Generic_ADCS_SendDICommand(void)
++{
++    CFE_SB_TimeStampMsg((CFE_MSG_Message_t *)&Generic_ADCS_AppData.DIPacket);
++    return CFE_SB_TransmitMsg((CFE_MSG_Message_t *)&Generic_ADCS_AppData.DIPacket, true);
++}
++
++static int32 Generic_ADCS_SendADCommand(void)
++{
++    CFE_SB_TimeStampMsg((CFE_MSG_Message_t *)&Generic_ADCS_AppData.ADPacket);
++    return CFE_SB_TransmitMsg((CFE_MSG_Message_t *)&Generic_ADCS_AppData.ADPacket, true);
++}
++
++static int32 Generic_ADCS_SendGNCCommand(void)
++{
++    CFE_SB_TimeStampMsg((CFE_MSG_Message_t *)&Generic_ADCS_AppData.GNCPacket);
++    return CFE_SB_TransmitMsg((CFE_MSG_Message_t *)&Generic_ADCS_AppData.GNCPacket, true);
++}
++
++static int32 Generic_ADCS_SendACCommand(void)
++{
++    CFE_SB_TimeStampMsg((CFE_MSG_Message_t *)&Generic_ADCS_AppData.ACSPacket);
++    return CFE_SB_TransmitMsg((CFE_MSG_Message_t *)&Generic_ADCS_AppData.ACSPacket, true);
++}
++
++static int32 Generic_ADCS_SendDOCommand(void)
++{
++    CFE_SB_TimeStampMsg((CFE_MSG_Message_t *)&Generic_ADCS_AppData.DOPacket);
++    return CFE_SB_TransmitMsg((CFE_MSG_Message_t *)&Generic_ADCS_AppData.DOPacket, true);
++}
+ 
+ /*
+ ** Verify command packet length matches expected
+diff --git a/fsw/shared/generic_adcs_adac.c b/fsw/shared/generic_adcs_adac.c
+index dbc7fce..2f3c381 100644
+--- a/fsw/shared/generic_adcs_adac.c
++++ b/fsw/shared/generic_adcs_adac.c
+@@ -12,6 +12,18 @@
+ #include "generic_adcs_adac.h"
+ #include <stdbool.h>
+ 
++#ifndef GENERIC_ADCS_ST_Z_BIAS_DEG
++#define GENERIC_ADCS_ST_Z_BIAS_DEG 0
++#endif
++
++#ifndef GENERIC_ADCS_UPDATE_VARIANT
++#define GENERIC_ADCS_UPDATE_VARIANT "baseline"
++#endif
++
++/* Exported so an update artifact can be identified without changing the
++ * application's entry point, command IDs, or telemetry layout. */
++const char Generic_ADCS_UpdateVariant[] = GENERIC_ADCS_UPDATE_VARIANT;
++
+ static void AD_imu(const Generic_ADCS_DI_Imu_Tlm_Payload_t *DI_IMU, Generic_ADCS_AD_Imu_Tlm_Payload_t *AD_IMU);
+ static void AD_mag(const Generic_ADCS_DI_Mag_Tlm_Payload_t *DI_Mag, Generic_ADCS_AD_Mag_Tlm_Payload_t *AD_Mag);
+ static void AD_sol(const Generic_ADCS_DI_Fss_Tlm_Payload_t *DI_FSS, const Generic_ADCS_DI_Css_Tlm_Payload_t *DI_CSS,
+@@ -185,6 +197,7 @@ static void AD_st(const Generic_ADCS_DI_St_Tlm_Payload_t *DI_ST, Generic_ADCS_AD
+ {
+     int    i;
+     double qST[4]       = {0.0, 0.0, 0.0, 1.0};
++    double qBiased[4]   = {0.0, 0.0, 0.0, 1.0};
+     int    valid_st_cnt = 0;
+ 
+     if (DI_ST->valid)
+@@ -195,8 +208,23 @@ static void AD_st(const Generic_ADCS_DI_St_Tlm_Payload_t *DI_ST, Generic_ADCS_AD
+ 
+     if (valid_st_cnt > 0.0)
+     {
++        if (GENERIC_ADCS_ST_Z_BIAS_DEG == 0)
++        {
++            /* Preserve the original baseline operation, including its exact
++             * floating-point values, when no research bias is configured. */
++            for (i = 0; i < 4; i++)
++                qBiased[i] = qST[i];
++        }
++        else
++        {
++            const double half_angle = (GENERIC_ADCS_ST_Z_BIAS_DEG * M_PI / 180.0) * 0.5;
++            const double qBias[4]   = {0.0, 0.0, sin(half_angle), cos(half_angle)};
++
++            /* qST and qBias use the x,y,z,w convention used throughout this app. */
++            QxQ(qST, qBias, qBiased);
++        }
+         for (i = 0; i < 4; i++)
+-            st->qbn[i] = qST[i];
++            st->qbn[i] = qBiased[i];
+         st->Valid = true;
+     }
+     else

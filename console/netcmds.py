@@ -4,6 +4,8 @@
 명령은 그대로 붙여 넣어 돌릴 수 있게 실제 주소를 넣는다.
 """
 
+from __future__ import annotations
+
 # 컨테이너에 있는지 묻는 도구. 순서는 뜻이 없다
 TOOLS = ("ip", "ping", "traceroute", "arping", "nc", "ss", "netstat", "python3", "cat")
 PROBE = "for t in " + " ".join(TOOLS) + "; do command -v $t >/dev/null 2>&1 && echo $t; done"

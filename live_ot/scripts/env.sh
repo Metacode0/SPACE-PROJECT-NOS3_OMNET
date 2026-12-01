@@ -7,6 +7,9 @@
 LIVE_ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 LIVE_REPO="$(cd -- "$LIVE_ROOT/.." && pwd)"
 LIVE_OMNET_ROOT="${LIVE_OMNET_ROOT:-$HOME/omnetpp-6.0.3}"
+if [[ ! -f "$LIVE_OMNET_ROOT/setenv" && -f "$HOME/omnetpp-work/omnetpp-6.0.3/setenv" ]]; then
+    LIVE_OMNET_ROOT="$HOME/omnetpp-work/omnetpp-6.0.3"
+fi
 LIVE_INET_EMU="${LIVE_INET_EMU:-$HOME/inet-4.5.4-emu}"
 LIVE_DTWIN_LIB="$LIVE_REPO/model/src/libdtwin.so"
 LIVE_GEN="$LIVE_ROOT/simulations/generated"          # 생성물(run.sh gen)

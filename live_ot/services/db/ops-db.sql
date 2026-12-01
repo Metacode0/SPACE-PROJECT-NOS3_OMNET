@@ -46,6 +46,13 @@ comment on column workflow_events.site is '사이트';
 comment on column workflow_events.step is '단계';
 comment on column workflow_events.detail is '내용';
 
+create table if not exists assurance_observations (
+  workflow_id text not null references configurations(configuration_id),
+  sample_id text not null, run_id text not null, data_id text not null,
+  record_digest text not null, measurements jsonb not null, provenance text not null,
+  primary key(workflow_id, sample_id));
+comment on table assurance_observations is '인수한 지상 분석 설정으로 계산한 실행별 관측값. 원본과 보고서 지문은 운용 객체 저장소에 연결된다';
+
 insert into handoffs values
   ('HO-0101', 'dev-api', 'WF-2026-0101/handoff', 'REL-0101', dt_digest('manifest|REL-0101'), 'KSAT-1 비행 형상 B', 'HANDOFF_ACCEPTED', 'JN-ACC-0101', '2026-11-06 16:15+09'),
   ('HO-0117', 'dev-api', 'WF-2026-0117/handoff', 'REL-0117', dt_digest('manifest|REL-0117'), 'KSAT-1 비행 형상 B', 'HANDOFF_ACCEPTED', 'JN-ACC-0117', '2026-11-14 17:40+09')

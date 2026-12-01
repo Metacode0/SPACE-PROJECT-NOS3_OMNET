@@ -421,7 +421,8 @@ class Page:
                   ("L-nodes", "장비", True), ("L-flows", "허용 업무 흐름", True),
                   ("L-deny", "차단 확인(N 흐름)", False), ("L-context", "제목·범례·모델 밖 맥락", True)]
         head = '<mxCell id="0"/>' + "".join(
-            f'<mxCell id="{lid}" value="{esc(name)}" parent="0"{"" if vis else " visible=\"0\""}/>'
+            f'<mxCell id="{lid}" value="{esc(name)}" parent="0"' +
+            ("" if vis else ' visible="0"') + '/>'
             for lid, name, vis in layers)
         body = head + "".join(self.cells)
         return (f'<diagram id="page-{index}" name="{esc(self.view["page_name"])}">'

@@ -1,0 +1,1 @@
+{"run":"reference-rotation","source":"analytical reference fixture","clock":"fixture epoch, ns","data_id":"sample-1","frame":"common inertial frame, scalar-last xyzw","generated_ns":1000000000,"received_ns":1250000000,"target_xyzw":[0,0,0,1],"actual_xyzw":[0,0,1,1]}

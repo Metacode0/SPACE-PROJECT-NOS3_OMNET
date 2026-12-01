@@ -583,7 +583,7 @@ export function createGraph(host, model, opts = {}) {
       return;
     }
     if (!pkt.path || !pkt.path.length) return;
-    const color = colorOf(pkt.proto);
+    const color = colorOf(pkt.proto, pkt);
     const segs = [];
     let cur = pkt.src, whole = NODE.has(cur);
     for (const id of pkt.path) {

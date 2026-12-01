@@ -8,9 +8,9 @@ from __future__ import annotations
 import json
 import math
 from pathlib import Path
-from typing import Callable
+from typing import Callable, Tuple
 
-AzEl = Callable[[dict, float], tuple[float, float, float]]   # (시나리오, 시나리오 시각 s) → (방위°, 앙각°, 거리 m)
+AzEl = Callable[[dict, float], Tuple[float, float, float]]   # (시나리오, 시나리오 시각 s) → (방위°, 앙각°, 거리 m)
 
 BEFORE_S = 30 * 60          # 지난 30분부터
 AFTER_S = 3 * 3600          # 앞으로 3시간까지 그린다(550 km 궤도 약 2바퀴)
@@ -73,7 +73,7 @@ def follow_running(pidfile: Path) -> bool:
         return False
 
 
-SubPoint = Callable[[dict, float], tuple[float, float]]   # (시나리오, 시나리오 시각 s) → (위도°, 경도°)
+SubPoint = Callable[[dict, float], Tuple[float, float]]   # (시나리오, 시나리오 시각 s) → (위도°, 경도°)
 
 R_EARTH_KM = 6378.137
 MU_KM = 398600.4418          # 지구 중력 상수 km³/s²

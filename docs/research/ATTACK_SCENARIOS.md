@@ -6,6 +6,8 @@ NOS3의 cFS 기반 비행 소프트웨어를 대상으로 수행한 공격 절�
 
 - [Test Environment](#test-environment)
 - [Attack Scenarios](#attack-scenarios)
+- [Malicious Code](#malicious-code)
+- [PNT Geofencing](#pnt-geofencing)
 - [Attitude Spoofing](#attitude-spoofing)
 - [Telemetry Flooding](#telemetry-flooding)
 - [Results](#results)
@@ -19,8 +21,10 @@ NOS3의 cFS 기반 비행 소프트웨어를 대상으로 수행한 공격 절�
 
 | Reconnaissance | Resource Development | Initial Access | Execution | Impact |
 |---|---|---|---|---|
-| [Software Design](#reconnaissance) | [ADCS Payload Preparation](#payload-preparation) | [Software Supply Chain](#software-supply-chain) | [Attitude Spoofing](#attitude-spoofing) | [Data Manipulation](#results) |
-| [Data Bus](#reconnaissance) | [Telemetry Payload Preparation](#payload-preparation) | — | [Telemetry Flooding](#telemetry-flooding) | [Resource Exhaustion or Contention](#results) |
+| [Software Design](#reconnaissance) | [ADCS Payload Preparation](#payload-preparation) | [Software Supply Chain](#software-supply-chain) | [Attitude Spoofing](#attitude-spoofing) | [Data Manipulation](#data-manipulation) |
+| [Data Bus](#reconnaissance) | [Telemetry Payload Preparation](#payload-preparation) | — | [Telemetry Flooding](#telemetry-flooding) | [Resource Exhaustion or Contention](#resource-contention) |
+| [Commanding Details](#commanding-details) | — | — | [Malicious Code](#malicious-code) | — |
+| — | — | — | [PNT Geofencing](#pnt-geofencing) | — |
 
 각 열은 공격 목적에 따른 분류다. 같은 행의 항목이 모두 하나의 실행에서 순서대로 수행됐다는 뜻은 아니다. 소스 분석은 제공된 로컬 환경에서 수행했고, 개발·탑재 권한 획득은 시험 전제로 두었다. 두 공격의 정량 결과는 부분 통합시험에서 측정했다.
 
@@ -193,6 +197,120 @@ ADCS와 텔레메트리 시험기는 모듈을 격리 실행 디렉터리에 복
 
 ---
 
+
+<a id="commanding-details"></a>
+## Commanding Details
+
+**SPARTA: Gather Spacecraft Communications Information: Commanding Details — REC-0003.02**
+
+### Description
+
+부하 시작 명령의 function code와 payload, 명령을 전달하는 SB 경로를 소스에서 확인한다. 연구 환경의 로컬 코드 분석이며, 외부 시스템에서 명령 정보를 탈취한 기록은 아니다. 
+
+### Resources
+
+`attack_msg.h`, `attack_msgids.h`, `onboard_trigger_app.c`, ripgrep.
+
+### Solution Guide
+
+#### Step 1. Inspect the Command Definition
+
+```bash
+rg -n 'ATTACK_SET_LOAD_CC|ATTACK_CMD_MID|IntervalTicks|Burst' /home/nos3/nos3/components/attack/fsw/cfs
+```
+
+시작 명령은 `ATTACK_SET_LOAD_CC=5`이며 interval과 burst 값을 전달한다. 이 명령과 반복 발생하는 HK MID `0x09F0`은 서로 다르다.
+
+#### Step 2. Follow the Sender
+
+```bash
+rg -n 'ATTACK_SET_LOAD_CC|CFE_SB_TransmitMsg' live_ot/scenarios/onboard_activation/onboard_trigger_app.c
+```
+
+송신자는 탑재 TRIGGER다. NAV 조건을 만족하면 시작 명령을 한 번 보내고, 이후 부하 생성은 ATTACK이 수행한다. [Telemetry Flooding](#telemetry-flooding)에 실제 송신·부하 로그가 있다.
+
+---
+
+<a id="malicious-code"></a>
+## Malicious Code
+
+**SPARTA: Malicious Code — EX-0010**
+
+### Description
+
+위성에서 실행되는 코드에 조건부 동작을 추가한다. ADCS 후보는 과학모드에서 자세값을 바꾸고, ATTACK/TRIGGER는 위치 조건에서 HK 버스트를 시작한다. 로더 취약점이나 프로세스 메모리 주입을 시험한 것은 아니다.
+
+### Resources
+
+cFE ES, `onboard_activation/build.py`, `closed_loop/run.py`, `run_tm_file.py`.
+
+### Solution Guide
+
+#### Step 1. Prepare the Modules
+
+정상본과 후보를 별도로 빌드한다. 변경 파일과 빌드 명령은 [Payload Preparation](#payload-preparation)에 있다. 빌드 성공만으로 비행 프로세스에서 실행됐다고 판정하지 않는다.
+
+#### Step 2. Load the Modules
+
+부분시험 실행기는 모듈을 격리된 실행 디렉터리에 복사하고 cFE 시작 스크립트에 등록한다. 기존 CFDP 업링크 시험과 이번 부분시험의 최초 적재는 다른 경로다.
+
+#### Step 3. Verify Execution
+
+ADCS는 loaded.json·maps 기록과 과학모드 게이트, 텔레메트리는 TRIGGER·first_burst 로그로 확인한다. [ADCS 적재 기록](evidence/adcs/loaded.json), [탑재 트리거 기록](evidence/telemetry/onboard_trigger.jsonl), [버스트 기록](evidence/telemetry/attack_load_stats.jsonl).
+
+별도 후속 항목은 [Attitude Spoofing](#attitude-spoofing)과 [Telemetry Flooding](#telemetry-flooding)이다. 이 항목은 두 시나리오의 코드 실행 단계를 설명하며, 독립적인 세 번째 공격 실험을 뜻하지 않는다.
+
+---
+
+<a id="pnt-geofencing"></a>
+## PNT Geofencing
+
+**SPARTA: Position, Navigation, and Timing (PNT) Geofencing — EX-0002**
+
+### Description
+
+NAV 위치로 계산한 지상국 앙각이 8° 이상일 때 탑재 부하를 시작한다. 절대 시각이나 부팅 후 고정 지연으로 공격을 시작하는 방식은 아니다.
+
+### Resources
+
+`onboard_trigger_app.c`, `policy.h`, NOVATEL NAV 패킷, `onboard_trigger.cfg`.
+
+### Solution Guide
+
+#### Step 1. Set the Geographic Condition
+
+시험 설정은 다음과 같다.
+
+```text
+Ground station latitude:   34.43 deg
+Ground station longitude: 127.53 deg
+Minimum elevation:         8.0 deg
+Interval ticks:           10
+Burst:                   100
+```
+
+`ground_elevation_deg()`는 NAV의 ECEF 위치와 구면 지구 기준 지상국 위치로 앙각을 계산한다. 위치·반경·설정 범위를 검사하며, 정밀 지구 형상 모델이나 RF 링크 예산을 계산하는 함수는 아니다.
+
+#### Step 2. Evaluate the Trigger Onboard
+
+```c
+bool send = !fired && elevation >= minimum;
+```
+
+조건이 충족되면 TRIGGER가 `ATTACK_SET_LOAD_CC`를 SB에 전송한다. 성공 후 `fired=true`로 두어 같은 실행에서 시작 명령을 반복하지 않는다.
+
+#### Step 3. Check the Navigation and Trigger Records
+
+대표 실행 `r1-b100-d1`의 NAV 관측은 앙각 −90°에서 시작했다. 시험 입력이 90°로 바뀐 뒤 `onboard_load_command`와 `fired=1`이 기록됐다. 정확한 JSON 원본은 [트리거 로그](evidence/telemetry/onboard_trigger.jsonl)에 있다.
+
+```text
+NAV input → elevation calculation → elevation >= 8 deg
+→ one onboard load command → housekeeping bursts
+```
+
+이는 통제된 NAV 입력으로 탑재 판정 함수를 실행한 결과다. 실제 궤도에서 가시권 진입을 기다린 시험은 아니다. ADCS의 이번 반복시험은 MGR/SC 과학모드 상태로 발동했으므로 실제 PNT 트리거 검증으로 합치지 않는다.
+
+---
 
 <a id="attitude-spoofing"></a>
 ## Attitude Spoofing
@@ -500,6 +618,22 @@ NAV는 시험 입력이며 네트워크는 컨테이너 내부 로컬 UDP다. �
 
 ---
 
+
+<a id="data-manipulation"></a>
+## Data Manipulation
+
+**SPARTA: Data Manipulation — IMP-0010**
+
+변경 ADCS가 제어에 쓰이는 자세값을 바꾸는 단계다. 실제 영향은 42 몸체 쿼터니언으로 계산한 목표 자세오차에서 확인한다. 감시용 잔차와 실제 몸체 오차는 다른 값이다. [Attitude Spoofing](#attitude-spoofing)의 사건표와 [Results](#results)에 측정값을 연결했다.
+
+<a id="resource-contention"></a>
+## Resource Exhaustion or Contention
+
+**SPARTA: Resource Exhaustion or Contention — IMP-0013**
+
+HK 버스트가 정상 파일 데이터와 SB·TO 자원을 공유한다. 수신한 고유 바이트와 원본 바이트를 비교해 손실을 측정한다. CPU·배터리 고갈이나 무선 대역폭 소진을 별도로 측정한 것은 아니다. [Telemetry Flooding](#telemetry-flooding)에 실제 발생량·TO 관측·파일 수신량을 구분해 기록했다.
+
+---
 
 <a id="results"></a>
 ## Results

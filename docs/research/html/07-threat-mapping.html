@@ -1,0 +1,94 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>07 위협 매핑 · NOS3 보안 시험</title><link rel="stylesheet" href="wiki.css"></head><body><a class="skip" href="#content">본문으로 이동</a><aside><div class="brand">NOS3 · OMNeT++<br>보안 시험 위키</div><div class="sub">비행 소프트웨어 · 공격 절차 · 검증 자료</div><nav aria-label="문서 목록"><a href="index.html">개요</a><a href="01-environment.html">01 환경·권한</a><a href="02-adcs.html">02 ADCS 공격 절차</a><a href="03-telemetry.html">03 텔레메트리 공격 절차</a><a href="04-response.html">04 탐지·대응</a><a href="05-evidence.html">05 결과·증거</a><a href="06-changes.html">06 코드 변경·병합</a><a href="07-threat-mapping.html" aria-current="page">07 위협 매핑</a><a href="08-assurance.html">08 검증 구조</a><a href="IVV-reference-mapping.html">IV&amp;V 조항별 근거</a><a href="results/00_결과표.html">최종 결과표·그래프</a></nav></aside><main id="content"><div class="topline">연구 자료 / 07 위협 매핑</div><article><div class="toc">
+<ul>
+<li><a href="#_1">공격 단계별 위협 매핑</a><ul>
+<li><a href="#mitre-attck">MITRE ATT&amp;CK</a></li>
+<li><a href="#sparta">SPARTA</a></li>
+<li><a href="#_2">순서</a></li>
+</ul>
+</li>
+</ul>
+</div>
+<h1 id="_1">공격 단계별 위협 매핑</h1>
+<p>매핑은 시험 행위에 대한 분석이다. 기법 ID만으로 계정 침해나 전체 공격 성공을 입증하지 않는다.</p>
+<h2 id="mitre-attck">MITRE ATT&amp;CK</h2>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>단계</th>
+<th>ID</th>
+<th>적용 상태</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A0 개발·릴리스 권한</td>
+<td><a href="https://attack.mitre.org/techniques/T1078/">T1078</a></td>
+<td>유효 권한 보유 전제. 탈취 절차 미실행</td>
+</tr>
+<tr>
+<td>A1 배포 후보 변경</td>
+<td><a href="https://attack.mitre.org/techniques/T1195/002/">T1195.002</a></td>
+<td>공급망 소프트웨어 변경 모델</td>
+</tr>
+<tr>
+<td>A4 자세 계산 편향</td>
+<td><a href="https://attack.mitre.org/techniques/T1565/003/">T1565.003</a></td>
+<td>실행 중 데이터 변경의 분석적 대응. 실제 관측은 내부 자세 계산 변조</td>
+</tr>
+<tr>
+<td>센서 전송선로 주입</td>
+<td>T1565.002</td>
+<td>이번 구현·결과에서 제외</td>
+</tr>
+<tr>
+<td>T3 버스트 자원 경합</td>
+<td>T1498</td>
+<td>무선 대역폭 소진을 측정하지 않아 네트워크 DoS 확정 매핑에서 제외</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="sparta">SPARTA</h2>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>단계</th>
+<th>ID</th>
+<th>적용 상태</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A1 변경 후보 배포 모델</td>
+<td>IA-0001.02</td>
+<td>Software Supply Chain</td>
+</tr>
+<tr>
+<td>A1/A4 변경 코드 실행</td>
+<td>IMP-0012</td>
+<td>Software, Firmware, or Programmable Logic Manipulation</td>
+</tr>
+<tr>
+<td>A4 자세 데이터 무결성</td>
+<td>IMP-0010</td>
+<td>기존 매핑의 보조 분류, 최신 상세 정의 재확인 필요</td>
+</tr>
+<tr>
+<td>T3 자원 경합</td>
+<td>IMP-0013</td>
+<td>기존 매핑의 후보 분류, 최신 상세 정의 재확인 필요</td>
+</tr>
+<tr>
+<td>외부 센서 spoofing</td>
+<td>EX-0014.03</td>
+<td>별도 위협 모델. 이번 내부 변조 성공에 포함하지 않음</td>
+</tr>
+</tbody>
+</table></div>
+<p>공식 <a href="https://sparta.aerospace.org/technique/SPARTA">SPARTA 목록</a> 및 <a href="https://sparta.aerospace.org/notional-risk-scores">위험 점수 목록</a>. 2026-12-01 확인에서는 공식 검색 색인으로 IA-0001.02와 IMP-0012의 명칭을 대조했으며, 나머지 ID의 상세 원문 전수 확인은 완료되지 않았다.</p>
+<h2 id="_2">순서</h2>
+<pre><code class="language-text">ADCS: 개발 권한 전제 → 후보 소스 변경 → 빌드 → 탑재 → 과학모드 활성화
+      → 자세 입력 변조 → 실제 자세 이탈 → 잔차 탐지 → 정상본 전환 → 수렴
+TM: 사전 탑재 전제 → NAV 수신 → 앙각 조건 충족 → SB 부하 명령
+    → HK 버스트 → CF 파일과 자원 경합 → 수신 누락 → TO 제한 → 잔여 손실 측정
+</code></pre>
+<p>이번 결과에서 탑재는 부분시험 시작 적재이며, 앞선 통합 업링크와 한 실행으로 이어진 증거는 없다.</p></article><div class="pager"><a href="06-changes.html">← 06 코드 변경·병합</a><a href="08-assurance.html">다음: 08 검증 구조</a></div></main></body></html>

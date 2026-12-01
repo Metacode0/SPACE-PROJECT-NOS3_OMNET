@@ -1,0 +1,20 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>04 탐지·대응 · NOS3 보안 시험</title><link rel="stylesheet" href="wiki.css"></head><body><a class="skip" href="#content">본문으로 이동</a><aside><div class="brand">NOS3 · OMNeT++<br>보안 시험 위키</div><div class="sub">비행 소프트웨어 · 공격 절차 · 검증 자료</div><nav aria-label="문서 목록"><a href="index.html">개요</a><a href="01-environment.html">01 환경·권한</a><a href="02-adcs.html">02 ADCS 공격 절차</a><a href="03-telemetry.html">03 텔레메트리 공격 절차</a><a href="04-response.html" aria-current="page">04 탐지·대응</a><a href="05-evidence.html">05 결과·증거</a><a href="06-changes.html">06 코드 변경·병합</a><a href="07-threat-mapping.html">07 위협 매핑</a><a href="08-assurance.html">08 검증 구조</a><a href="IVV-reference-mapping.html">IV&amp;V 조항별 근거</a><a href="results/00_결과표.html">최종 결과표·그래프</a></nav></aside><main id="content"><div class="topline">연구 자료 / 04 탐지·대응</div><article><div class="toc">
+<ul>
+<li><a href="#_1">탐지·대응 구현</a><ul>
+<li><a href="#adcs">ADCS</a></li>
+<li><a href="#_2">텔레메트리</a></li>
+<li><a href="#_3">판정 구분</a></li>
+</ul>
+</li>
+</ul>
+</div>
+<h1 id="_1">탐지·대응 구현</h1>
+<h2 id="adcs">ADCS</h2>
+<p><code>defense/guard.h</code>는 원시 센서와 장착 변환에서 독립 계산한 기준 쿼터니언을 후보 추정값과 비교한다. <code>adcs_guard_app.c</code>의 설정은 잔차 1° 초과, 10초 지속, 표본 간격 최대 1.5초다. 탐지 입력은 42 truth가 아니다. truth는 사후 영향 측정에만 사용한다.</p>
+<p>대응 조건에서 cFE ES가 사전 탑재한 정상 모듈을 재적재하고 모드·목표를 복원한다. 실제 몸체 자세를 초기화하지 않으므로 구동기가 자세를 다시 수렴시켜야 한다. 무대응 조건도 경보를 기록하되 모듈 전환은 하지 않는다.</p>
+<p>원시 센서·감시값 전달 경로·정상본이 신뢰된다는 실험 전제다. 후보가 감시용 발행값까지 위조하거나 센서 원시값과 기준을 함께 바꾸는 공격을 방어했다고 검증하지 않았다. 정상본의 암호학적 신뢰체인이나 원격 인증 복구는 이번 시험 범위가 아니다.</p>
+<h2 id="_2">텔레메트리</h2>
+<p><code>defense/build_to.py</code>가 TO의 <code>TO_CustomProcessData</code> 직전에 <code>tm_guard_allow</code>를 삽입한다. 대상 MID는 0x09F0, 경로별 1초 창의 허용량은 50개, 토큰 버스트 용량은 8개다. 대응 활성화 시 토큰 초과분을 즉시 제한하고, 초과 창이 2회 연속이면 해당 MID를 지속 차단한다.</p>
+<p>MID는 메시지 분류값이며 인증된 송신자 식별이 아니다. 출력 경계에서 제한하므로 상위 SB 파이프에서 이미 유실된 CF 메시지를 복구하지 못한다. 이 때문에 대응 조건에서도 파일 손실이 남는다.</p>
+<h2 id="_3">판정 구분</h2>
+<p>탐지 임계치(잔차 1°)와 영향 지표(실제 자세 5°)는 다른 값이다. 정상 모듈 전환부터 5° 이하 60초 유지까지의 시간에는 60초 확인 구간이 포함된다. 처음부터 5°를 넘지 않았다면 60초는 회복에 걸린 시간이 아니라 초과 예방 확인 시간이다.</p></article><div class="pager"><a href="03-telemetry.html">← 03 텔레메트리 공격 절차</a><a href="05-evidence.html">다음: 05 결과·증거</a></div></main></body></html>

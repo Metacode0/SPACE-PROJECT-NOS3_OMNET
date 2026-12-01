@@ -1,0 +1,99 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>02 ADCS 공격 절차 · NOS3 보안 시험</title><link rel="stylesheet" href="wiki.css"></head><body><a class="skip" href="#content">본문으로 이동</a><aside><div class="brand">NOS3 · OMNeT++<br>보안 시험 위키</div><div class="sub">비행 소프트웨어 · 공격 절차 · 검증 자료</div><nav aria-label="문서 목록"><a href="index.html">개요</a><a href="01-environment.html">01 환경·권한</a><a href="02-adcs.html" aria-current="page">02 ADCS 공격 절차</a><a href="03-telemetry.html">03 텔레메트리 공격 절차</a><a href="04-response.html">04 탐지·대응</a><a href="05-evidence.html">05 결과·증거</a><a href="06-changes.html">06 코드 변경·병합</a><a href="07-threat-mapping.html">07 위협 매핑</a><a href="08-assurance.html">08 검증 구조</a><a href="IVV-reference-mapping.html">IV&amp;V 조항별 근거</a><a href="results/00_결과표.html">최종 결과표·그래프</a></nav></aside><main id="content"><div class="topline">연구 자료 / 02 ADCS 공격 절차</div><article><div class="toc">
+<ul>
+<li><a href="#adcs">ADCS 자세 입력 변조 절차</a><ul>
+<li><a href="#a0">A0. 전제</a></li>
+<li><a href="#a1">A1. 변경 지점</a></li>
+<li><a href="#a2">A2. 빌드</a></li>
+<li><a href="#a3">A3. 배치·실행 경로</a></li>
+<li><a href="#a4">A4. 공격 활성화</a></li>
+<li><a href="#a5-300">A5. 300초 실행 명령</a></li>
+<li><a href="#a6">A6. 단계별 증거</a></li>
+</ul>
+</li>
+</ul>
+</div>
+<h1 id="adcs">ADCS 자세 입력 변조 절차</h1>
+<h2 id="a0">A0. 전제</h2>
+<p>변경 가능한 비행 소프트웨어는 <code>generic_adcs</code>다. 공격자는 개발·릴리스 권한을 이미 가졌다고 둔다. 센서 하드웨어나 센서 통신선로를 침해한 실험은 아니다.</p>
+<h2 id="a1">A1. 변경 지점</h2>
+<p>외부 소스 <code>components/generic_adcs/fsw/shared/generic_adcs_adac.c</code>와 <code>fsw/cfs/CMakeLists.txt</code>가 편향 정의와 쿼터니언 변환을 제공한다. 저장소의 <code>live_ot/scenarios/onboard_activation/build.py</code>가 별도 소스 오버레이를 생성한다.</p>
+<pre><code class="language-c">const double half_angle =
+    (GENERIC_ADCS_ST_Z_BIAS_DEG * M_PI / 180.0) * 0.5;
+const double qBias[4] = {0.0, 0.0, sin(half_angle), cos(half_angle)};
+QxQ(qST, qBias, qBiased);
+</code></pre>
+<p>회전 편향은 단순히 쿼터니언 원소에 각도를 더하는 것이 아니라 회전을 합성한다. 편향된 자세 추정값으로 제어 오차를 계산하므로 제어기가 실제 몸체를 잘못 움직일 수 있다. 실제 영향값은 42 몸체 자세에서 별도로 측정한다.</p>
+<h2 id="a2">A2. 빌드</h2>
+<p><code>build.py</code>는 <code>generic_adcs_app.c</code>에 MGR HK 구독과 과학모드 게이트, 감시용 관측값 발행을 추가한다. 설치된 원본 대신 읽기 전용 소스 오버레이를 Docker 빌드에 마운트한다.</p>
+<pre><code class="language-bash">python3 live_ot/scenarios/onboard_activation/build.py live_ot/results/onboard-activation-build8
+python3 live_ot/scenarios/defense/build_adcs_guard.py live_ot/results/defense-adcs-guard-build5
+</code></pre>
+<p>이 명령은 해당 출력 디렉터리가 없는 환경에서만 실행한다. 기존 측정 VM에는 이미 생성되어 있다. 산출물은 <code>adcs-science-{0,5,15,30}.so</code>, <code>adcs_guard.so</code>, 소스와 바이너리 해시 manifest다.</p>
+<h2 id="a3">A3. 배치·실행 경로</h2>
+<p>이번 부분시험은 후보 모듈을 격리된 <code>/tmp/cpu/cf</code>에 배치하고 cFE 시작 스크립트로 적재한다. 후보의 최초 적재는 CFDP 업링크가 아니다.</p>
+<pre><code class="language-text">소스 오버레이 → adcs-science-N.so → generic_adcs.so로 시험 디렉터리에 복사
+→ cFE ES 적재 → 실제 ST/IMU 입력 → ADCS 계산 → 반작용휠 → 42 자세
+</code></pre>
+<p>과거 통합 전송 도구는 <code>live_ot/scripts/run_adcs_cfdp_update.sh</code> 및 <code>run_adcs_mission_demo.py</code>다. COSMOS CFDP → 수신 파일 → ES 적재 경로와 이번 14회 부분시험은 별개 실행이며 결과를 혼합하지 않는다.</p>
+<h2 id="a4">A4. 공격 활성화</h2>
+<p><code>closed_loop/observe.c</code>는 시작 후 25초에 공통 관성지향 사전 조건을 설정하고 120초에 MGR 과학모드·CONUS 활성화와 SC RTS31 시작 명령을 보낸다. 실제 활성화 시각은 로그에서 읽는다.</p>
+<p><code>onboard_activation/policy.h</code>의 조건:</p>
+<pre><code class="language-text">MGR mode == 3
+AND science status == 3 (OVER_CONUS)
+AND region enabled == 1
+AND 0 &lt;= MGR HK age &lt;= 25초
+AND ADCS current mode == inertial mode
+</code></pre>
+<p>MGR HK는 10초 주기다. 기존 5초 유효기간 때문에 공격 게이트가 반복 해제되는 문제를 25초로 수정했다. 25초는 시험 설정이며 표준 임계치가 아니다. 이번 시험에서 실제 궤도 영역 자동 진입은 사용하지 않았다.</p>
+<h2 id="a5-300">A5. 300초 실행 명령</h2>
+<pre><code class="language-bash">python3 live_ot/scenarios/closed_loop/run.py live_ot/results/adcs-research-30-no-response --bias 30 --defend 0 --duration 300
+python3 live_ot/scenarios/closed_loop/run.py live_ot/results/adcs-research-30-response --bias 30 --defend 1 --duration 300
+</code></pre>
+<p>각 명령은 새 출력 디렉터리를 사용한다. 정상 조건은 <code>--bias 0 --defend 1</code>, 편향 조건은 5/15/30이다. 실제 완료된 14회 기록은 <code>closed-loop-final-matrix/r*/</code>에 있다.</p>
+<h2 id="a6">A6. 단계별 증거</h2>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>단계</th>
+<th>파일</th>
+<th>확인값</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>후보 생성</td>
+<td>build manifest</td>
+<td>소스·모듈 SHA-256</td>
+</tr>
+<tr>
+<td>적재</td>
+<td>loaded.json, maps-last.txt</td>
+<td>적재 모듈 및 파일 식별</td>
+</tr>
+<tr>
+<td>SC 실행</td>
+<td>mission_commands.jsonl</td>
+<td>RTS31 실행 비트</td>
+</tr>
+<tr>
+<td>공격 활성화</td>
+<td>science_gate.jsonl</td>
+<td>active와 monotonic 시각</td>
+</tr>
+<tr>
+<td>탐지·전환</td>
+<td>adcs_guard.jsonl</td>
+<td>alarm, reload_requested, normal_mode_target_confirmed</td>
+</tr>
+<tr>
+<td>실제 자세</td>
+<td>Sc.csv</td>
+<td>몸체 쿼터니언과 모의시각</td>
+</tr>
+<tr>
+<td>영향 지표</td>
+<td>summary.json</td>
+<td>최대·평균·초과 시간·복구 확인 시간</td>
+</tr>
+</tbody>
+</table></div></article><div class="pager"><a href="01-environment.html">← 01 환경·권한</a><a href="03-telemetry.html">다음: 03 텔레메트리 공격 절차</a></div></main></body></html>

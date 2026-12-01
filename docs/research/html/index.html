@@ -1,0 +1,54 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>개요 · NOS3 보안 시험</title><link rel="stylesheet" href="wiki.css"></head><body><a class="skip" href="#content">본문으로 이동</a><aside><div class="brand">NOS3 · OMNeT++<br>보안 시험 위키</div><div class="sub">비행 소프트웨어 · 공격 절차 · 검증 자료</div><nav aria-label="문서 목록"><a href="index.html" aria-current="page">개요</a><a href="01-environment.html">01 환경·권한</a><a href="02-adcs.html">02 ADCS 공격 절차</a><a href="03-telemetry.html">03 텔레메트리 공격 절차</a><a href="04-response.html">04 탐지·대응</a><a href="05-evidence.html">05 결과·증거</a><a href="06-changes.html">06 코드 변경·병합</a><a href="07-threat-mapping.html">07 위협 매핑</a><a href="08-assurance.html">08 검증 구조</a><a href="IVV-reference-mapping.html">IV&amp;V 조항별 근거</a><a href="results/00_결과표.html">최종 결과표·그래프</a></nav></aside><main id="content"><div class="topline">연구 자료 / 개요</div><article><div class="toc">
+<ul>
+<li><a href="#_1">위성 비행 소프트웨어 보안 시험 자료</a></li>
+</ul>
+</div>
+<h1 id="_1">위성 비행 소프트웨어 보안 시험 자료</h1>
+<p>기준 커밋: <code>3040a04</code>. 작업 브랜치: <code>research</code>.</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>문서</th>
+<th>내용</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="01-environment.html">01 환경·전제</a></td>
+<td>실행 위치, 권한, 구성요소, 시험 경계</td>
+</tr>
+<tr>
+<td><a href="02-adcs.html">02 ADCS 공격 절차</a></td>
+<td>소스 변경 → 후보 생성 → 과학모드 활성화 → 자세 영향</td>
+</tr>
+<tr>
+<td><a href="03-telemetry.html">03 텔레메트리 공격 절차</a></td>
+<td>탑재 NAV 트리거 → 버스트 → 파일 수신 손실</td>
+</tr>
+<tr>
+<td><a href="04-response.html">04 탐지·대응</a></td>
+<td>입력 검증, 정상 모듈 전환, 출력 제한</td>
+</tr>
+<tr>
+<td><a href="05-evidence.html">05 결과·증거</a></td>
+<td>측정 구간, 원시 기록, 결과와 연결</td>
+</tr>
+<tr>
+<td><a href="06-changes.html">06 코드 변경·병합</a></td>
+<td>기준 커밋 diff, 외부 NOS3 패치, 적용 순서</td>
+</tr>
+<tr>
+<td><a href="07-threat-mapping.html">07 위협 매핑</a></td>
+<td>단계별 ATT&amp;CK·SPARTA 적용 범위</td>
+</tr>
+<tr>
+<td><a href="08-assurance.html">08 검증 구조</a></td>
+<td>DT·OT·IV&amp;V 근거와 관측 범위</td>
+</tr>
+<tr>
+<td><a href="results/00_결과표.html">최종 결과표</a></td>
+<td>ADCS 14회 및 텔레메트리 14회 측정값</td>
+</tr>
+</tbody>
+</table></div>
+<p>현재 결과는 ADCS cFS·NOS3·42 폐루프 부분 통합시험과 CF→SB→TO→로컬 UDP 파일 수신 시험이다. 이번 두 결과군을 하나의 연속 OMNeT 업링크·궤도 진입 시험으로 연결한 실행 증거는 없다.</p></article><div class="pager"><a href="01-environment.html">다음: 01 환경·권한</a></div></main></body></html>

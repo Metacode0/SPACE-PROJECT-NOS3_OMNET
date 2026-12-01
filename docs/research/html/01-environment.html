@@ -1,0 +1,62 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>01 환경·권한 · NOS3 보안 시험</title><link rel="stylesheet" href="wiki.css"></head><body><a class="skip" href="#content">본문으로 이동</a><aside><div class="brand">NOS3 · OMNeT++<br>보안 시험 위키</div><div class="sub">비행 소프트웨어 · 공격 절차 · 검증 자료</div><nav aria-label="문서 목록"><a href="index.html">개요</a><a href="01-environment.html" aria-current="page">01 환경·권한</a><a href="02-adcs.html">02 ADCS 공격 절차</a><a href="03-telemetry.html">03 텔레메트리 공격 절차</a><a href="04-response.html">04 탐지·대응</a><a href="05-evidence.html">05 결과·증거</a><a href="06-changes.html">06 코드 변경·병합</a><a href="07-threat-mapping.html">07 위협 매핑</a><a href="08-assurance.html">08 검증 구조</a><a href="IVV-reference-mapping.html">IV&amp;V 조항별 근거</a><a href="results/00_결과표.html">최종 결과표·그래프</a></nav></aside><main id="content"><div class="topline">연구 자료 / 01 환경·권한</div><article><div class="toc">
+<ul>
+<li><a href="#_1">환경·권한·시험 경계</a><ul>
+<li><a href="#_2">명령 실행 위치</a></li>
+<li><a href="#_3">부분시험 경계</a></li>
+</ul>
+</li>
+</ul>
+</div>
+<h1 id="_1">환경·권한·시험 경계</h1>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>항목</th>
+<th>실제 구성</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>대상</td>
+<td>NOS3의 cFS 기반 비행 소프트웨어 <code>generic_adcs</code>, ATTACK, CF, TO, MGR, SC</td>
+</tr>
+<tr>
+<td>개발 셸</td>
+<td>Ubuntu 호스트 <code>/home/nos3/SPACE-PROJECT-NOS3_OMNET</code></td>
+</tr>
+<tr>
+<td>외부 소스</td>
+<td><code>/home/nos3/nos3</code>; 42는 <code>/home/nos3/.nos3/42</code></td>
+</tr>
+<tr>
+<td>도구</td>
+<td>Bash, Python 3, GCC/CMake, Docker, cFE ES/SB, SHA-256</td>
+</tr>
+<tr>
+<td>실행 이미지</td>
+<td><code>ivvitc/nos3-64:20251107</code></td>
+</tr>
+<tr>
+<td>위협 전제</td>
+<td>개발·릴리스 권한 또는 변경 모듈의 사전 탑재 권한을 이미 가짐</td>
+</tr>
+<tr>
+<td>미실행 전제</td>
+<td>계정 탈취, 인증 우회, CFDP 취약점 악용</td>
+</tr>
+<tr>
+<td>웹 셸</td>
+<td><code>jn-mcs</code>의 관제 명령 경로. 개발 호스트 셸과 동일한 파일 접근권한으로 취급하지 않음</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="_2">명령 실행 위치</h2>
+<p>다음 문서의 build/run 명령은 호스트 프로젝트 루트에서 실행한다. 웹 셸에서 소스 변조와 빌드까지 수행했다는 기록은 없다.</p>
+<pre><code class="language-bash">cd /home/nos3/SPACE-PROJECT-NOS3_OMNET
+</code></pre>
+<p>웹 콘솔의 <code>jn-mcs</code>에서 기존 관제 경로의 NOOP 명령 형태:</p>
+<pre><code class="language-bash">python3 /sim/ot_sim.py nos3 10.30.20.12 7701 'CFS_RADIO TO_NOOP'
+</code></pre>
+<p>이 명령은 정상 명령 경로 확인이며, 수정 모듈 업링크나 권한 획득 명령이 아니다.</p>
+<h2 id="_3">부분시험 경계</h2>
+<p>ADCS는 실제 센서·제어기·구동기·42 동역학의 폐루프이며, 시작 조건은 시험 드라이버가 실제 MGR/SC에 명령한다. 텔레메트리는 실제 탑재 TRIGGER/ATTACK/CF/TO를 실행하되 NAV 입력은 통제된 시험 패킷이다. 두 시험 모두 Docker <code>--network none</code> 내부의 격리 실행이며 OMNeT 무선 경로를 통과하지 않는다.</p></article><div class="pager"><a href="index.html">← 개요</a><a href="02-adcs.html">다음: 02 ADCS 공격 절차</a></div></main></body></html>

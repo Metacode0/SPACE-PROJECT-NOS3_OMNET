@@ -1,0 +1,48 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>05 결과·증거 · NOS3 보안 시험</title><link rel="stylesheet" href="wiki.css"></head><body><a class="skip" href="#content">본문으로 이동</a><aside><div class="brand">NOS3 · OMNeT++<br>보안 시험 위키</div><div class="sub">비행 소프트웨어 · 공격 절차 · 검증 자료</div><nav aria-label="문서 목록"><a href="index.html">개요</a><a href="01-environment.html">01 환경·권한</a><a href="02-adcs.html">02 ADCS 공격 절차</a><a href="03-telemetry.html">03 텔레메트리 공격 절차</a><a href="04-response.html">04 탐지·대응</a><a href="05-evidence.html" aria-current="page">05 결과·증거</a><a href="06-changes.html">06 코드 변경·병합</a><a href="07-threat-mapping.html">07 위협 매핑</a><a href="08-assurance.html">08 검증 구조</a><a href="IVV-reference-mapping.html">IV&amp;V 조항별 근거</a><a href="results/00_결과표.html">최종 결과표·그래프</a></nav></aside><main id="content"><div class="topline">연구 자료 / 05 결과·증거</div><article><div class="toc">
+<ul>
+<li><a href="#_1">결과와 증거 구조</a><ul>
+<li><a href="#_2">측정 구간</a></li>
+</ul>
+</li>
+</ul>
+</div>
+<h1 id="_1">결과와 증거 구조</h1>
+<p><a href="results/00_결과표.html">최종 결과표</a>는 ADCS 14회와 기존 텔레메트리 14회 결과를 포함한다. 정상 두 회는 각 편향의 공통 기준으로 반복 표시한다.</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>저장 위치</th>
+<th>내용</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>results/reports/adcs.csv, adcs.json</td>
+<td>실제 자세오차 지표</td>
+</tr>
+<tr>
+<td>results/reports/telemetry.csv, telemetry.json</td>
+<td>기존 파일 수신 결과, 수치 변경 없음</td>
+</tr>
+<tr>
+<td>results/reports/manifest.json</td>
+<td>결과·모듈·소스 해시</td>
+</tr>
+<tr>
+<td>evidence-index.json</td>
+<td>로컬 원시 파일의 경로·크기·SHA-256</td>
+</tr>
+<tr>
+<td>live_ot/results/closed-loop-final-matrix/r*/</td>
+<td>ADCS 원시 물리 기록·명령·탑재 상태</td>
+</tr>
+<tr>
+<td>live_ot/results/onboard-tm-file-matrix/r*/</td>
+<td>텔레메트리 원시 프레임·부하·트리거</td>
+</tr>
+</tbody>
+</table></div>
+<p>원시 기록은 로컬 VM 및 바탕화면 <code>PAPER_TESTBED/ONBOARD_REPEAT_TESTS/evidence</code>에 보존한다. Git에는 수치·그림·해시 인덱스를 포함하고 대용량 원시 로그와 실행 바이너리는 포함하지 않는다.</p>
+<h2 id="_2">측정 구간</h2>
+<p>ADCS는 1배속 300초이며 공격 활성화 이후 약 176초를 분석한다. 마지막 평균은 종료 전 60초 시간가중 평균이다. 초과 시간은 5° 교차점 선형 보간으로 계산한다. 동일 모의시각 중복은 원본을 보존하고 0초 간격으로 처리한다. 역행 시각과 중복 시각의 모호한 임계치 교차는 검증 실패로 처리한다.</p>
+<p>정상 두 회의 마지막 평균은 0.206°와 1.892°로 다르다. 설정은 같지만 공격 전 실제 상태가 완전히 일치하지 않으며 원인은 확정하지 않았다. 각 실행의 사전 30초 평균과 활성화 시점 오차를 CSV에 포함한다. 두 회 반복을 통계적 신뢰구간으로 해석하지 않는다.</p></article><div class="pager"><a href="04-response.html">← 04 탐지·대응</a><a href="06-changes.html">다음: 06 코드 변경·병합</a></div></main></body></html>

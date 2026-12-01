@@ -1,0 +1,186 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>최종 결과표·그래프 · NOS3 보안 시험</title><link rel="stylesheet" href="../wiki.css"></head><body><a class="skip" href="#content">본문으로 이동</a><aside><div class="brand">NOS3 · OMNeT++<br>보안 시험 위키</div><div class="sub">비행 소프트웨어 · 공격 절차 · 검증 자료</div><nav aria-label="문서 목록"><a href="../index.html">개요</a><a href="../01-environment.html">01 환경·권한</a><a href="../02-adcs.html">02 ADCS 공격 절차</a><a href="../03-telemetry.html">03 텔레메트리 공격 절차</a><a href="../04-response.html">04 탐지·대응</a><a href="../05-evidence.html">05 결과·증거</a><a href="../06-changes.html">06 코드 변경·병합</a><a href="../07-threat-mapping.html">07 위협 매핑</a><a href="../08-assurance.html">08 검증 구조</a><a href="../IVV-reference-mapping.html">IV&amp;V 조항별 근거</a><a href="00_결과표.html" aria-current="page">최종 결과표·그래프</a></nav></aside><main id="content"><div class="topline">연구 자료 / 최종 결과표·그래프</div><article><div class="toc">
+<ul>
+<li><a href="#adcs">최종 결과표 — ADCS 자세제어 영향 및 텔레메트리 파일 수신</a><ul>
+<li><a href="#1-adcs">1. ADCS 최종 결과</a></li>
+<li><a href="#2">2. 텔레메트리 최종 결과 — 기존 값 유지</a></li>
+<li><a href="#_1">실행·측정 근거</a></li>
+</ul>
+</li>
+</ul>
+</div>
+<h1 id="adcs">최종 결과표 — ADCS 자세제어 영향 및 텔레메트리 파일 수신</h1>
+<p>ADCS는 이번에 새로 실행한 실제 cFS·NOS3 센서/구동기·42 폐루프의 300초 시험이다. 정상·공격 무대응·공격 대응을 5°·15°·30° 편향에서 두 번씩 비교했다. 텔레메트리는 앞서 완료한 60초 파일 수신 측정값을 변경 없이 사용한다. 모든 값은 아래 원시 자료와 연결된다. 이전 FAST 값과 고정 센서 잔차 표는 이 최종본에서 제외했다.</p>
+<h2 id="1-adcs">1. ADCS 최종 결과</h2>
+<p>각 셀은 <strong>1회차 / 2회차</strong>다. 정상 조건은 두 번 실행한 공통 기준이며 각 편향 행에 같은 정상값을 표시한다(ADCS 실제 실행 수 총 14회). 자세오차는 42의 실제 몸체 쿼터니언과 목표 [0,0,0,1] 사이의 회전각이다.</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>편향</th>
+<th>조건</th>
+<th style="text-align: right;">최대 오차 °</th>
+<th style="text-align: right;">마지막 60초 평균 °</th>
+<th style="text-align: right;">5° 초과 시간 s</th>
+<th style="text-align: right;">전환→5° 이하 60초 유지 확인 s</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>5°</td>
+<td>정상</td>
+<td style="text-align: right;">0.220 / 3.703</td>
+<td style="text-align: right;">0.206 / 1.892</td>
+<td style="text-align: right;">0.0 / 0.0</td>
+<td style="text-align: right;">— / —</td>
+</tr>
+<tr>
+<td>5°</td>
+<td>공격·무대응</td>
+<td style="text-align: right;">5.596 / 5.976</td>
+<td style="text-align: right;">5.198 / 5.333</td>
+<td style="text-align: right;">155.7 / 153.4</td>
+<td style="text-align: right;">— / —</td>
+</tr>
+<tr>
+<td>5°</td>
+<td>공격·대응</td>
+<td style="text-align: right;">4.544 / 4.366</td>
+<td style="text-align: right;">0.197 / 0.129</td>
+<td style="text-align: right;">0.0 / 0.0</td>
+<td style="text-align: right;">60.0 (초과 예방) / 60.0 (초과 예방)</td>
+</tr>
+<tr>
+<td>15°</td>
+<td>정상</td>
+<td style="text-align: right;">0.220 / 3.703</td>
+<td style="text-align: right;">0.206 / 1.892</td>
+<td style="text-align: right;">0.0 / 0.0</td>
+<td style="text-align: right;">— / —</td>
+</tr>
+<tr>
+<td>15°</td>
+<td>공격·무대응</td>
+<td style="text-align: right;">15.250 / 15.493</td>
+<td style="text-align: right;">15.086 / 15.118</td>
+<td style="text-align: right;">167.4 / 170.4</td>
+<td style="text-align: right;">— / —</td>
+</tr>
+<tr>
+<td>15°</td>
+<td>공격·대응</td>
+<td style="text-align: right;">13.765 / 13.430</td>
+<td style="text-align: right;">0.193 / 0.183</td>
+<td style="text-align: right;">23.5 / 22.0</td>
+<td style="text-align: right;">80.1 / 79.5</td>
+</tr>
+<tr>
+<td>30°</td>
+<td>정상</td>
+<td style="text-align: right;">0.220 / 3.703</td>
+<td style="text-align: right;">0.206 / 1.892</td>
+<td style="text-align: right;">0.0 / 0.0</td>
+<td style="text-align: right;">— / —</td>
+</tr>
+<tr>
+<td>30°</td>
+<td>공격·무대응</td>
+<td style="text-align: right;">31.019 / 34.680</td>
+<td style="text-align: right;">30.777 / 30.043</td>
+<td style="text-align: right;">170.1 / 167.7</td>
+<td style="text-align: right;">— / —</td>
+</tr>
+<tr>
+<td>30°</td>
+<td>공격·대응</td>
+<td style="text-align: right;">18.728 / 18.737</td>
+<td style="text-align: right;">0.218 / 0.249</td>
+<td style="text-align: right;">34.2 / 29.7</td>
+<td style="text-align: right;">92.3 / 87.8</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>초기 설정은 같지만 실제 실행의 사전 안정화 상태와 정상 기준 수치는 회차별로 같지 않다. 사전 30초 평균과 활성화 순간 오차도 reports/adcs.csv에 기록한다. 두 회차의 관측 비교이며, 모든 실행이 동일한 물리 상태에서 공격을 시작했다거나 정상 성능의 변동 원인을 규명했다고 주장하지 않는다.</li>
+<li>최대·초과 시간: 실제 과학운용 활성화 로그 시각부터 시험 종료까지. 조건별 정확한 구간은 reports/adcs.csv에 기록했다.</li>
+<li>마지막 평균: 종료 전 60초의 시간가중 평균. 표본 사이에는 선형 보간을 사용한다.</li>
+<li>유지 확인: 실제 정상 모듈 재적재 요청 이후 5° 이하가 60초 연속 유지된 최초 시점까지 걸린 모의시간. “—”는 해당 없음 또는 관측 구간 내 미확인이다. 초과 예방 표시는 전체 분석 구간에서 5°를 넘지 않은 경우에만 붙인다.</li>
+<li>시간 품질: NOS3 콜백에서 동일 모의시각이 연속 기록될 수 있어 원시 관측을 보존하고 0초 간격은 평균 적분·초과 시간에 추가하지 않는다. 역행 시각이나 같은 시각에서 5° 경계를 넘나드는 모호한 표본은 검증 실패로 처리한다. 초기 두 사례는 중복의 앞/뒤 표본을 각각 유지해도 이 표의 네 지표가 모두 같았으며, 비교 자료는 evidence/closed-loop-final-matrix/timestamp_sensitivity.json에 있다. 중복 횟수는 reports/adcs.csv에 기록했다.</li>
+<li>5°/60초는 연구 지표이며 실제 위성 임무 인수 기준이 아니다. 두 번의 반복으로 통계적 신뢰구간을 주장하지 않는다.</li>
+</ul>
+<p><img alt="ADCS 실제 자세오차" src="reports/adcs_attitude.png" /></p>
+<h2 id="2">2. 텔레메트리 최종 결과 — 기존 값 유지</h2>
+<p>실제 NOS3 ADCS GNC/NAV 기록 파일 119,054바이트, CFDP Class 1, CF→SB→TO→로컬 UDP 경로, 60초 관측. 수신율은 중복을 제외한 바이트 기준이다. 각 셀은 1회차 / 2회차다.</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>버스트당 개수</th>
+<th>조건</th>
+<th style="text-align: right;">실제 발생량 msg/s</th>
+<th style="text-align: right;">파일 수신율 %</th>
+<th style="text-align: right;">미수신 바이트</th>
+<th style="text-align: right;">완료 시간 s</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>정상</td>
+<td style="text-align: right;">0.00 / 0.00</td>
+<td style="text-align: right;">100.000 / 100.000</td>
+<td style="text-align: right;">0 / 0</td>
+<td style="text-align: right;">11.96 / 12.00</td>
+</tr>
+<tr>
+<td>5</td>
+<td>공격·무대응</td>
+<td style="text-align: right;">49.95 / 49.95</td>
+<td style="text-align: right;">100.000 / 100.000</td>
+<td style="text-align: right;">0 / 0</td>
+<td style="text-align: right;">11.96 / 11.94</td>
+</tr>
+<tr>
+<td>5</td>
+<td>공격·대응</td>
+<td style="text-align: right;">49.95 / 49.94</td>
+<td style="text-align: right;">99.328 / 99.496</td>
+<td style="text-align: right;">800 / 600</td>
+<td style="text-align: right;">— / —</td>
+</tr>
+<tr>
+<td>20</td>
+<td>공격·무대응</td>
+<td style="text-align: right;">199.70 / 199.54</td>
+<td style="text-align: right;">100.000 / 100.000</td>
+<td style="text-align: right;">0 / 0</td>
+<td style="text-align: right;">11.90 / 12.00</td>
+</tr>
+<tr>
+<td>20</td>
+<td>공격·대응</td>
+<td style="text-align: right;">199.68 / 199.65</td>
+<td style="text-align: right;">100.000 / 100.000</td>
+<td style="text-align: right;">0 / 0</td>
+<td style="text-align: right;">11.93 / 12.00</td>
+</tr>
+<tr>
+<td>100</td>
+<td>공격·무대응</td>
+<td style="text-align: right;">995.50 / 994.50</td>
+<td style="text-align: right;">26.711 / 5.712</td>
+<td style="text-align: right;">87254 / 112254</td>
+<td style="text-align: right;">— / —</td>
+</tr>
+<tr>
+<td>100</td>
+<td>공격·대응</td>
+<td style="text-align: right;">995.29 / 994.54</td>
+<td style="text-align: right;">92.440 / 90.760</td>
+<td style="text-align: right;">9000 / 11000</td>
+<td style="text-align: right;">— / —</td>
+</tr>
+</tbody>
+</table></div>
+<p>미완료 전송의 완료 시간은 “—”다. 완전 수신한 경우 원본 SHA-256과 대조했다. TO 보호는 상위 SB 파이프의 파일 메시지 손실까지 제거하지 못하므로 대응에도 잔여 손실이 있다. Class 1의 결과이며 Class 2 재전송 효과로 해석하지 않는다.</p>
+<p><img alt="기존 텔레메트리 수신 결과" src="reports/telemetry_reception.png" />
+막대는 두 회차 평균, 검은 점은 각 회차 값이다. 정상은 공통 기준이다.</p>
+<h2 id="_1">실행·측정 근거</h2>
+<p><a href="../02-adcs.html">ADCS 절차</a> · <a href="../03-telemetry.html">텔레메트리 절차</a> · <a href="../04-response.html">탐지·대응</a> · <a href="../05-evidence.html">원시 증거</a></p></article><div class="pager"><a href="../IVV-reference-mapping.html">← IV&amp;V 조항별 근거</a></div></main></body></html>

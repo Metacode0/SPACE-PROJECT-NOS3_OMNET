@@ -1,0 +1,47 @@
+{
+  "expected_bytes": 119054,
+  "unique_received_bytes": 110054,
+  "received_payload_bytes": 110054,
+  "duplicate_or_overlap_bytes": 0,
+  "conflicting_bytes": 0,
+  "reception_pct": 92.44040519428158,
+  "coverage_complete_s": null,
+  "reconstructed_sha256_matches": null,
+  "missing_byte_ranges_end_exclusive": [
+    [
+      60800,
+      61800
+    ],
+    [
+      69800,
+      75800
+    ],
+    [
+      77800,
+      79800
+    ]
+  ],
+  "captured_frame_counter_gap_events": 0,
+  "module_sha256": {
+    "attack.so": "f931b224739d00e4f2cce4ee2260dd7cfe318cee1f83efc2f09853245bbfc4d6",
+    "to.so": "b53a98940959ae6685d2c0084932b20d6a9bfa84c1f2991ddde94acf20e8f91f",
+    "trigger.so": "3ae94d68073d38caa2781c57574241ac8809dea341bed9cd1ea9d049ad7a7e77",
+    "tm_driver.so": "e0e1ab1efd7fe3a1b5a6c4ba3c6499e862d50c6d7ff91657277c69bc9b031b66"
+  },
+  "scope": "real_cFS_CF_Class1_TO_local_UDP_controlled_NAV_no_OMNeT_no_radio",
+  "burst": 100,
+  "defend": 1,
+  "file_data_pdus": 551,
+  "metadata_pdus": 1,
+  "trigger_count": 1,
+  "actual_attempt_rate_pps": 995.2876421428541,
+  "alarm_latency_s": 2.013803446003294,
+  "policy_dropped": 7037,
+  "missing_bytes": 9000,
+  "output_route_disabled": false,
+  "wall_s": 81.56085521999921,
+  "cf_transaction_completion_assessed": false,
+  "byte_coverage_uses_known_source_manifest": true,
+  "counter_conservation": true,
+  "valid_measurement": true
+}

@@ -1,0 +1,9 @@
+{
+  "returncode": 0,
+  "wall_s": 81.56085521999921,
+  "burst": 100,
+  "defend": 1,
+  "scope": "real_cFS_CF_Class1_TO_local_UDP_controlled_NAV_no_OMNeT_no_radio",
+  "file_bytes": 119054,
+  "exposure_s": 60
+}

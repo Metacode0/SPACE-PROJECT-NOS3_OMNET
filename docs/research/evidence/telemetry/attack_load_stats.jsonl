@@ -1,0 +1,2 @@
+{"event":"first_burst","monotonic_s":36308.440420781,"attempted":0,"transmit_ok":0,"transmit_error":0,"interval_ticks":10,"burst":100}
+{"event":"stopped","monotonic_s":36368.423080539,"attempted":59700,"transmit_ok":59700,"transmit_error":0,"interval_ticks":10,"burst":100}

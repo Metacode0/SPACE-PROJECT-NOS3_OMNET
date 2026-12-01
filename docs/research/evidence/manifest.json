@@ -1,0 +1,62 @@
+[
+  {
+    "source": "live_ot/results/closed-loop-final-matrix/r1-b30-d1/summary.json",
+    "packaged": "evidence/adcs/summary.json",
+    "sha256": "1713efb33120a958ada9c66c60b23ded9f68b479b5b973455d089598765ab30b"
+  },
+  {
+    "source": "live_ot/results/closed-loop-final-matrix/r1-b30-d1/science_gate.jsonl",
+    "packaged": "evidence/adcs/science_gate.jsonl",
+    "sha256": "b85e48fa831d8de84b871cf426849b28ccbd1d7e98227591f9684cbe08f48fb2"
+  },
+  {
+    "source": "live_ot/results/closed-loop-final-matrix/r1-b30-d1/adcs_guard.jsonl",
+    "packaged": "evidence/adcs/adcs_guard.jsonl",
+    "sha256": "1039b022ae1e91818fa9190f530c93d565142384d7d03f94b7c417c72aead768"
+  },
+  {
+    "source": "live_ot/results/closed-loop-final-matrix/r1-b30-d1/mission_commands.jsonl",
+    "packaged": "evidence/adcs/mission_commands.jsonl",
+    "sha256": "ca6f3876d4f27eeaf18a212eb85c51867e7f2c6ebd81053d5809cf1cd3c24c93"
+  },
+  {
+    "source": "live_ot/results/closed-loop-final-matrix/r1-b30-d1/loaded.json",
+    "packaged": "evidence/adcs/loaded.json",
+    "sha256": "24c0500232803b31d99b973dd77e858f01b88c81f213337c6ac289c8833c3015"
+  },
+  {
+    "source": "live_ot/results/closed-loop-final-matrix/r1-b30-d1/execution.json",
+    "packaged": "evidence/adcs/execution.json",
+    "sha256": "3185155fa06189387cf4086b193d3beec5ff050be15e285e3d40c6ce177b2127"
+  },
+  {
+    "source": "live_ot/results/onboard-tm-file-matrix/r1-b100-d1/summary.json",
+    "packaged": "evidence/telemetry/summary.json",
+    "sha256": "d3728be7f20a21905d047b6f192cf901700352734c53d209244be17e1ea11b29"
+  },
+  {
+    "source": "live_ot/results/onboard-tm-file-matrix/r1-b100-d1/onboard_trigger.jsonl",
+    "packaged": "evidence/telemetry/onboard_trigger.jsonl",
+    "sha256": "e58b04e0f0ec74bc0fba2a140a3669606742edd985b702fbdb15d82d05d6baa3"
+  },
+  {
+    "source": "live_ot/results/onboard-tm-file-matrix/r1-b100-d1/driver.jsonl",
+    "packaged": "evidence/telemetry/driver.jsonl",
+    "sha256": "381e00ff47a60a99877f7cb75cfaa8e424697e71065a5762ee5a67ee30c80927"
+  },
+  {
+    "source": "live_ot/results/onboard-tm-file-matrix/r1-b100-d1/attack_load_stats.jsonl",
+    "packaged": "evidence/telemetry/attack_load_stats.jsonl",
+    "sha256": "60ccae4219203bb78667b1222605d697b14d284ace4703db4cf8a926230efb44"
+  },
+  {
+    "source": "live_ot/results/onboard-tm-file-matrix/r1-b100-d1/tm_guard.jsonl",
+    "packaged": "evidence/telemetry/tm_guard.jsonl",
+    "sha256": "c845ecde249ee37eaed5868beda924e1020ed778ec14cce9bbf75ae3dedc1cdb"
+  },
+  {
+    "source": "live_ot/results/onboard-tm-file-matrix/r1-b100-d1/execution.json",
+    "packaged": "evidence/telemetry/execution.json",
+    "sha256": "6b4dcef4e605dc5f27b52c2a0a29f4fcd76b3919a12c84063a34a2f0942768f0"
+  }
+]

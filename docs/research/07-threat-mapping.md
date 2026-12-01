@@ -20,7 +20,10 @@
 | A1/A4 변경 코드 실행 | IMP-0012 | Software, Firmware, or Programmable Logic Manipulation |
 | A4 자세 데이터 무결성 | IMP-0010 | Data Manipulation · 처리 자세값 변경의 보조 분류 |
 | T3 자원 경합 | IMP-0013 | Resource Exhaustion or Contention · SB/출력 경합의 분석적 대응 |
-| 외부 센서 spoofing | EX-0014.03 | 별도 위협 모델. 이번 내부 변조 성공에 포함하지 않음 |
+| 조건부 탑재 코드 실행 | [EX-0010](https://sparta.aerospace.org/technique/EX-0010/) | Malicious Code · 과학모드 또는 NAV 조건에서 실행 |
+| 자세 입력 편향 | [EX-0014.03](https://sparta.aerospace.org/technique/EX-0014/03/) | Spoofing: Sensor Data · 소프트웨어 내부 편향 에뮬레이션. 외부 센서/선로 침해 아님 |
+| 위치 기반 버스트 발동 | EX-0002 | PNT Geofencing · 통제 NAV 입력으로 조건을 시험 |
+| HK 메시지 버스트 | [EX-0013.01](https://sparta.aerospace.org/technique/EX-0013/01/) | Flooding: Valid Commands · 공식 설명의 정상 형식 내부 버스/HK 메시지 과다 발생에 대응 |
 
 공식 [SPARTA 목록](https://sparta.aerospace.org/technique/SPARTA) 및 [위험 점수 목록](https://sparta.aerospace.org/notional-risk-scores). 2026-12-01 확인에서는 공식 검색 색인으로 IA-0001.02와 IMP-0012의 명칭을 대조했으며, IMP-0010·IMP-0013은 추가로 공식 Impact 목록과 v4.0 변경 기록의 검색 수록 내용에서 명칭·범위를 대조했다. 개별 기법 상세 페이지의 전수 확인을 뜻하지 않는다.
 
@@ -34,3 +37,5 @@ TM: 사전 탑재 전제 → NAV 수신 → 앙각 조건 충족 → SB 부하 �
 ```
 
 이번 결과에서 탑재는 부분시험 시작 적재이며, 앞선 통합 업링크와 한 실행으로 이어진 증거는 없다.
+
+`EX-0013.01`의 적용은 지상 telecommand를 반복 전송했다는 뜻이 아니다. 이 시험의 TRIGGER는 시작 명령을 한 번 보내고 ATTACK이 HK 메시지를 반복 생성한다. `EX-0014.03`은 제어 입력의 편향 효과를 소프트웨어에서 재현한 것으로, 주입 위치를 상세 절차에 명시한다.

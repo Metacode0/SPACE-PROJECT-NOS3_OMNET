@@ -1,0 +1,17 @@
+{
+  "returncode": 0,
+  "bias_deg": 30,
+  "defend": 1,
+  "requested_sim_s": 300,
+  "wall_s": 305.47591694499715,
+  "scope": "actual_cFS_NOS3_42_closed_loop_SC_RTS31_requested_by_component_driver_no_OMNeT_no_orbit_region_trigger",
+  "fixed_sensor_input": false,
+  "physical_state_reset_on_response": false,
+  "artifacts": {
+    "generic_adcs.so": "9bca33c2c4283f041ce38f33df5911de82af9a261826baba86cacaa0d690cc8d",
+    "adcs-trusted.so": "f28a1b34998602805320949bdacf8e4cd3a491bd44dd147196574312165cf0b5",
+    "adcs_guard.so": "6f31562559a98b383559248dab84bc1e437c65d78d681dbc90fa129f754d7246",
+    "st_observe.so": "1c6d241337cee54fcbc2b23fbf94f046057a476000899ab10d1bc2e5dcc0a164",
+    "42-observed": "0068a0e5220bf036bd5a4ed959bf670ff9d542fe96743d3cd3e9b1594816cb26"
+  }
+}

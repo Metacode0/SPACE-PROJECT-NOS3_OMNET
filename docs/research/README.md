@@ -1,4 +1,4 @@
-# 위성 비행 소프트웨어 공격 시나리오
+# Satellite Security Testbed
 
 NOS3의 cFS 비행 소프트웨어에서 자세 입력 변조와 텔레메트리 버스트를 구현하고, 탐지·대응 유무에 따른 영향을 측정한 자료다. 아래 목록은 공격 목적별 탐색 구조이며 모든 전술을 실제 침해로 수행했다는 의미는 아니다.
 
@@ -7,8 +7,8 @@ NOS3의 cFS 비행 소프트웨어에서 자세 입력 변조와 텔레메트리
 | Reconnaissance | Resource Development | Initial Access | Execution | Impact |
 |---|---|---|---|---|
 | ST0001 · 정찰 | ST0002 · 자원 준비 | ST0003 · 초기 접근 | ST0004 · 실행 | ST0009 · 영향 |
-| [cFS 앱·메시지·모드 분석](tactic-recon.md) | [ADCS 변경 후보 생성](tactic-resources.md#adcs) | [개발 권한·탑재 전제](tactic-access.md) | [과학모드 조건부 편향](02-adcs.md) | [실제 자세 지향 오차](tactic-impact.md#adcs) |
-| [명령·파일 경로 확인](tactic-recon.md) | [탑재 버스트 모듈 준비](tactic-resources.md#telemetry) | [업데이트 경로의 범위](tactic-access.md) | [NAV 조건부 HK 버스트](03-telemetry.md) | [CFDP 파일 수신 누락](tactic-impact.md#telemetry) |
+| [cFS 앱·메시지·모드 분석](tactic-recon.md) | [ADCS 변경 후보 생성](tactic-resources.md#adcs) | [개발 권한·탑재 전제](tactic-access.md) | [Attitude Spoofing](02-adcs.md) | [실제 자세 지향 오차](tactic-impact.md#adcs) |
+| [명령·파일 경로 확인](tactic-recon.md) | [탑재 버스트 모듈 준비](tactic-resources.md#telemetry) | [업데이트 경로의 범위](tactic-access.md) | [Telemetry Flooding](03-telemetry.md) | [CFDP 파일 수신 누락](tactic-impact.md#telemetry) |
 | 사전 소스 분석 | 연구자 에뮬레이션 | 권한 보유 가정 | 실제 탑재 앱 실행 | 부분 통합시험 측정 |
 
 ## 두 공격 경로
@@ -22,8 +22,8 @@ NOS3의 cFS 비행 소프트웨어에서 자세 입력 변조와 텔레메트리
 | 문서 | 내용 |
 |---|---|
 | [환경·권한](01-environment.md) | 호스트 셸과 웹 셸, 외부 빌드 전제 |
-| [ADCS 전체 절차](02-adcs.md) | 코드·명령·과학모드·증거 |
-| [텔레메트리 전체 절차](03-telemetry.md) | NAV 트리거·버스트·파일 수신 |
+| [Attitude Spoofing](02-adcs.md) | 코드·명령·과학모드·증거 |
+| [Telemetry Flooding](03-telemetry.md) | NAV 트리거·버스트·파일 수신 |
 | [탐지·대응](04-response.md) | 실제 감시 입력·임계치·전환·출력 제한 |
 | [최종 결과표](results/00_결과표.md) | 정상 / 공격 무대응 / 공격 대응 |
 | [증거 색인](05-evidence.md) | 원시 로그·해시·측정 정의 |
